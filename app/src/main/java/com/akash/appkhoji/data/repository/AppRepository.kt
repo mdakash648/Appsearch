@@ -33,8 +33,12 @@ class AppRepository(
         val byPackage = locations.groupBy { it.packageName }
 
         apps.map { app ->
-            val matchedLocations = byKey["${app.packageName}#${app.userSerial}"]
-                ?: byPackage[app.packageName].orEmpty().filter { it.userSerial == app.userSerial }
+            val matchedLocations = (byKey["${app.packageName}#${app.userSerial}"]
+                ?: byPackage[app.packageName].orEmpty().filter { it.userSerial == app.userSerial })
+                .sortedWith(
+                    compareByDescending<AppLocationEntity> { it.source == LocationSource.MANUAL }
+                        .thenByDescending { it.updatedAt },
+                )
             AppSearchItem(
                 packageName = app.packageName,
                 activity = app.activity,

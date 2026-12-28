@@ -114,7 +114,7 @@ class NavigatorStateMachine(
 
         val savedHome = request.savedLocations.firstOrNull { it.area != LocationArea.DRAWER }
 
-        // 1. DIRECT JUMP when already mapped in Room DB (no full-launcher sweep!)
+        // 1. DIRECT JUMP when already mapped in Room DB (instant when app hasn't moved!)
         if (savedHome != null && savedHome.page >= 1) {
             val jumped = navigateToPage(savedHome.page)
             if (driver.isCancelled) return FindOutcome.Cancelled("user")
@@ -128,22 +128,11 @@ class NavigatorStateMachine(
                     checkFolderByName(request, jumpedRoot, savedHome.folderName, savedHome.page)?.let { return it }
                 }
             }
-
-            // Still not at the saved spot — try a quick 0-swipe HyperOS workspace peek (in case moved to home page)
-            val peekRoot = driver.currentSnapshot()?.root ?: jumpedRoot ?: root0
-            val peekPages = LauncherTreeParser.peekPagesContainingLabel(peekRoot, request.appLabel)
-            for (page in peekPages) {
-                if (driver.isCancelled) return FindOutcome.Cancelled("user")
-                val pSnap = navigateToPage(page) ?: continue
-                val pRoot = pSnap.root ?: continue
-                checkVisibleAndReturn(request, pRoot)?.let { return it }
-            }
-
-            // Do NOT run a slow 14-page sweep for already-mapped apps — offer fast Open/Rescan.
-            return FindOutcome.NotFound(request.appLabel)
+            // If NOT found at saved spot (user moved the app!), fall through to workspace peek
+            // and ONE-TIME sweep below — the new location is saved automatically so the NEXT search jumps directly!
         }
 
-        // 2. Unmapped app (or explicit Rescan): fast workspace peek first
+        // 2. Fast HyperOS 3 workspace peek (0 swipes to detect which home page holds the app!)
         val latestSnap = driver.currentSnapshot() ?: snapshot
         val latestRoot = latestSnap.root ?: root0
         val peekPages = LauncherTreeParser.peekPagesContainingLabel(latestRoot, request.appLabel)
@@ -154,7 +143,7 @@ class NavigatorStateMachine(
             checkVisibleAndReturn(request, jRoot)?.let { return it }
         }
 
-        // 3. Full sweep: go to page 1, check each page + open & scroll EVERY collapsed/large folder!
+        // 3. Full sweep (only runs for unmapped or moved apps; result auto-replaces stale location in DB!)
         val firstPageSnap = goToFirstPage()
         if (driver.isCancelled) return FindOutcome.Cancelled("user")
 

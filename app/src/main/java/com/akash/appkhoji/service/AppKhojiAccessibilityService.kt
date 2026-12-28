@@ -397,16 +397,18 @@ class AppKhojiAccessibilityService : AccessibilityService() {
     ) = withContext(Dispatchers.IO) {
         val dao = container.database.locationDao()
         val existing = dao.getForApp(location.packageName, location.userSerial)
+        // Never silently overwrite MANUAL entries.
         if (existing.any { it.source == LocationSource.MANUAL }) return@withContext
 
-        val staleScanIds = existing
+        // Replace ALL stale SCAN/JSON locations for this app/activity (even if area changed, e.g., DOCK <-> HOME <-> FOLDER)
+        // so the newly discovered position becomes the single active target for instant direct jumps!
+        val staleIds = existing
             .filter {
-                it.source == LocationSource.SCAN &&
-                    it.activity == location.activity &&
-                    it.area == location.area
+                it.source != LocationSource.MANUAL &&
+                    (it.activity == null || it.activity == location.activity)
             }
             .map { it.id }
-        staleScanIds.forEach { dao.deleteById(it) }
+        staleIds.forEach { dao.deleteById(it) }
         dao.upsertAll(listOf(location))
     }
 

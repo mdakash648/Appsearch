@@ -114,43 +114,69 @@ class Phase6FolderScrollTest {
     }
 
     @Test
-    fun navigatorDoesNotSweepAllPagesWhenMappedAppIsMissing() = runTest {
+    fun movedAppSweepsOnceThenDirectJumpsOnSecondSearch() = runTest {
         val driver = ScrollingFolderDriver(
             totalPages = 4,
-            folderPage = 2,
-            verticalViewports = listOf(listOf("OtherGame" to 900)),
+            folderPage = 4,
+            verticalViewports = listOf(listOf("MovedGame" to 900)),
+            isFolderScrollable = false,
         )
-        val saved = AppLocationEntity(
-            packageName = "gone",
+        val staleSaved = AppLocationEntity(
+            packageName = "mg",
             activity = "M",
             area = LocationArea.HOME,
-            page = 2,
+            page = 1, // user moved it from page 1 to page 4 ("Games" folder)!
             row = 1,
             column = 1,
-            folderName = "Games",
-            folderPage = 1,
+            folderName = null,
             source = LocationSource.SCAN,
             updatedAt = 1L,
             confirmed = true,
         )
 
-        val outcome = NavigatorStateMachine(driver).find(
+        // 1st search: stale location misses -> sweeps ONCE -> finds new spot & flags locationUpdated = true
+        val firstOutcome = NavigatorStateMachine(driver).find(
             FindRequest(
-                packageName = "gone",
+                packageName = "mg",
                 activity = "M",
                 userSerial = 0L,
-                appLabel = "DeletedApp",
-                savedLocations = listOf(saved),
+                appLabel = "MovedGame",
+                savedLocations = listOf(staleSaved),
                 gridRows = 6,
                 gridColumns = 4,
                 drawerEnabled = false,
             ),
         )
+        assertTrue(firstOutcome is FindOutcome.Found)
+        val firstFound = firstOutcome as FindOutcome.Found
+        assertEquals(4, firstFound.location.page)
+        assertEquals("Games", firstFound.location.folderName)
+        assertTrue(firstFound.locationUpdated)
 
-        assertTrue(outcome is FindOutcome.NotFound)
-        // Jumped straight to page 2, checked folder, and stopped WITHOUT sweeping pages 1, 3, 4!
-        assertEquals(listOf(2), driver.clickedDots)
-        assertEquals(0, driver.nextPageSwipes)
+        // 2nd search with the newly auto-saved location: jumps DIRECTLY to page 4 with ZERO page swipes!
+        val driver2 = ScrollingFolderDriver(
+            totalPages = 4,
+            folderPage = 4,
+            verticalViewports = listOf(listOf("MovedGame" to 900)),
+            isFolderScrollable = false,
+        )
+        val secondOutcome = NavigatorStateMachine(driver2).find(
+            FindRequest(
+                packageName = "mg",
+                activity = "M",
+                userSerial = 0L,
+                appLabel = "MovedGame",
+                savedLocations = listOf(firstFound.location),
+                gridRows = 6,
+                gridColumns = 4,
+                drawerEnabled = false,
+            ),
+        )
+        assertTrue(secondOutcome is FindOutcome.Found)
+        val secondFound = secondOutcome as FindOutcome.Found
+        assertFalse(secondFound.locationUpdated)
+        assertEquals(listOf(4), driver2.clickedDots)
+        assertEquals(0, driver2.nextPageSwipes)
     }
 
     @Test
