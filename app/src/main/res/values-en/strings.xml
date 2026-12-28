@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AppKhoji</string>
+    <string name="app_subtitle">Find any app on your Xiaomi phone in seconds</string>
+    <string name="phase0_badge">Phase 0 · Project Ready</string>
+    <string name="phase0_title">AppKhoji is running</string>
+    <string name="phase0_description">This is the base project. Next (Phase 1), we will add onboarding, the accessibility service, and the diagnostics tool.</string>
+    <string name="phase0_privacy_chip">Offline · No INTERNET permission</string>
+    <string name="phase0_theme_chip">Material 3 · Dynamic color</string>
+    <string name="phase0_version_label">Version %1$s</string>
+</resources>

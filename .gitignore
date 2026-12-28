@@ -1,0 +1,38 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+caches/
+libraries/
+
+# Signing keys and secrets (NEVER commit)
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# APKs & bundles
+*.apk
+*.aab
+*.ap_
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db
+*.tmp
+
+# Diagnostic dumps captured from phone
+dumps/
+*.dump.json
+*.dump.txt

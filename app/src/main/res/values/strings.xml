@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">অ্যাপখোঁজি</string>
+    <string name="app_subtitle">শাওমি ফোনে যেকোনো অ্যাপ মুহূর্তে খুঁজে বের করুন</string>
+    <string name="phase0_badge">ফেজ ০ · প্রজেক্ট প্রস্তুত</string>
+    <string name="phase0_title">অ্যাপখোঁজি সফলভাবে চালু হয়েছে</string>
+    <string name="phase0_description">এটি বেস প্রজেক্ট। পরবর্তী ধাপে (ফেজ ১) অ্যাক্সেসিবিলিটি সার্ভিস, অনবোর্ডিং এবং ডায়াগনস্টিক টুল যোগ করা হবে।</string>
+    <string name="phase0_privacy_chip">অফলাইন · কোনো ইন্টারনেট পারমিশন নেই</string>
+    <string name="phase0_theme_chip">Material 3 · ডাইনামিক কালার</string>
+    <string name="phase0_version_label">সংস্করণ %1$s</string>
+</resources>
