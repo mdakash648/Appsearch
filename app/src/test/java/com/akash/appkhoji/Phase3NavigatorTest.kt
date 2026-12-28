@@ -26,10 +26,15 @@ class Phase3NavigatorTest {
     @Test
     fun labelNormalizerStripsBadgesAndPercentages() {
         assertEquals("WhatsApp", LabelNormalizer.normalize("WhatsApp, 3 notifications"))
+        assertEquals("Settings", LabelNormalizer.normalize("Settings: 1 new notification"))
+        assertEquals("eWeLink", LabelNormalizer.normalize("eWeLink: 1 new notification"))
+        assertEquals("Telegram", LabelNormalizer.normalize("Telegram: 5 unread messages"))
         assertEquals("imo", LabelNormalizer.normalize("imo 5"))
         assertEquals("Telegram", LabelNormalizer.normalize("Telegram (12+)"))
         assertEquals("", LabelNormalizer.normalize("39%"))
         assertTrue(LabelNormalizer.isSameLabel("YouTube", "youtube, 2 unread"))
+        assertTrue(LabelNormalizer.isSameLabel("eWeLink", "eWeLink: 1 new notification"))
+        assertEquals(90, LabelNormalizer.labelScore("Services & fe...", "Services & feedback"))
     }
 
     @Test

@@ -258,7 +258,7 @@ class AutoScannerStateMachine(
         LauncherTreeParser.walk(hotseat) { node ->
             if (!node.isVisibleToUser || node.bounds.isEmpty) return@walk
             if (node.isClickable && node.className?.endsWith("TextView") == true) {
-                val label = node.bestLabel ?: return@walk
+                val label = node.cleanIconLabel ?: return@walk
                 val cell = GridMath.boundsToCell(node.bounds, dockMetrics)
                 result.add(
                     RawScannedEntry(
@@ -314,7 +314,7 @@ class AutoScannerStateMachine(
             }
 
             if (node.isClickable && cls.endsWith("TextView") && !node.bounds.isEmpty) {
-                val label = node.bestLabel ?: return
+                val label = node.cleanIconLabel ?: return
                 val cell = GridMath.boundsToCell(node.bounds, metrics)
                 result.add(
                     RawScannedEntry(
@@ -354,7 +354,7 @@ class AutoScannerStateMachine(
         LauncherTreeParser.walk(grid) { node ->
             if (!node.isVisibleToUser || node.bounds.isEmpty) return@walk
             if (node.isClickable && node.className?.endsWith("TextView") == true) {
-                val label = node.bestLabel ?: return@walk
+                val label = node.cleanIconLabel ?: return@walk
                 val cell = GridMath.folderBoundsToCell(node.bounds, gridBounds, columns = 3)
                 result.add(
                     RawScannedEntry(
@@ -440,6 +440,7 @@ class AutoScannerStateMachine(
         cancelled: Boolean,
     ): ScanReviewResult {
         val appsByNormalizedLabel = installedApps.groupBy { LabelNormalizer.normalize(it.label).lowercase() }
+        val appsByCompactKey = installedApps.groupBy { LabelNormalizer.compactKey(it.label) }
         val manualPackages = existingLocations
             .filter { it.source == LocationSource.MANUAL }
             .map { "${it.packageName}#${it.userSerial}" }
@@ -449,14 +450,39 @@ class AutoScannerStateMachine(
         val unmatched = mutableListOf<RawScannedEntry>()
         val matchedAppKeys = mutableSetOf<String>()
 
+        fun pickCandidate(candidates: List<InstalledAppEntity>): InstalledAppEntity? {
+            if (candidates.isEmpty()) return null
+            // Prefer an unmatched candidate first (handles Dual Apps & same-named apps cleanly!).
+            return candidates.firstOrNull { "${it.packageName}#${it.userSerial}" !in matchedAppKeys }
+                ?: candidates.first()
+        }
+
         for (raw in rawEntries) {
-            val key = LabelNormalizer.normalize(raw.label).lowercase()
-            val candidates = appsByNormalizedLabel[key].orEmpty()
-            if (candidates.isEmpty()) {
+            val normKey = LabelNormalizer.normalize(raw.label).lowercase()
+            val compactKey = LabelNormalizer.compactKey(raw.label)
+
+            var app = pickCandidate(appsByNormalizedLabel[normKey].orEmpty())
+            if (app == null && compactKey.isNotEmpty()) {
+                // Match ignoring spaces/hyphens/punctuation (e.g., "e-WeLink" <-> "eWeLink")
+                app = pickCandidate(appsByCompactKey[compactKey].orEmpty())
+            }
+            if (app == null && LabelNormalizer.isTruncated(raw.label)) {
+                // Match truncated folder labels (e.g., "Services & fe..." -> "Services & feedback")
+                val prefix = LabelNormalizer.stripEllipsis(raw.label).lowercase()
+                if (prefix.length >= 4) {
+                    val prefixMatches = installedApps.filter {
+                        LabelNormalizer.normalize(it.label).lowercase().startsWith(prefix)
+                    }
+                    if (prefixMatches.size == 1) {
+                        app = prefixMatches.first()
+                    }
+                }
+            }
+
+            if (app == null) {
                 unmatched.add(raw)
                 continue
             }
-            val app = candidates.first()
             val appKey = "${app.packageName}#${app.userSerial}"
             matchedAppKeys.add(appKey)
             val skippedManual = appKey in manualPackages

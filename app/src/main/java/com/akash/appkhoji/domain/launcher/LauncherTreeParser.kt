@@ -83,7 +83,7 @@ object LauncherTreeParser {
                 val cls = node.className.orEmpty()
                 val isIconCandidate = (node.isClickable && (cls.endsWith("TextView") || cls.endsWith("ImageView"))) ||
                     node.viewId == CLEAR_BODY_ID
-                if (isIconCandidate && LabelNormalizer.labelScore(node.bestLabel, targetLabel) >= 95) {
+                if (isIconCandidate && LabelNormalizer.labelScore(node.cleanIconLabel, targetLabel) >= 90) {
                     foundOnPage = true
                 }
             }
@@ -105,8 +105,8 @@ object LauncherTreeParser {
         val scopeNode = findFirstById(root, WORKSPACE_ID) ?: root
         walk(scopeNode) { node ->
             if (!node.isVisibleToUser) return@walk
-            if (node.isClickable && !node.bestLabel.isNullOrBlank()) {
-                val clean = LabelNormalizer.normalize(node.bestLabel)
+            if (node.isClickable && !node.cleanIconLabel.isNullOrBlank()) {
+                val clean = LabelNormalizer.normalize(node.cleanIconLabel)
                 if (clean.isNotEmpty() && !dotScreenRegex.matches(clean) && labels.size < 16) {
                     labels.add(clean)
                 }
@@ -126,7 +126,7 @@ object LauncherTreeParser {
         walk(grid) { node ->
             if (!node.isVisibleToUser || node.bounds.isEmpty) return@walk
             if (node.isClickable && node.className?.endsWith("TextView") == true) {
-                val clean = LabelNormalizer.normalize(node.bestLabel)
+                val clean = LabelNormalizer.normalize(node.cleanIconLabel)
                 if (clean.isNotEmpty()) {
                     val yBucket = node.bounds.top / 40
                     val xBucket = node.bounds.left / 40
@@ -349,8 +349,7 @@ object LauncherTreeParser {
                 )
 
             if (isIconCandidate) {
-                val candidateLabel = node.contentDescription?.takeIf { it.isNotBlank() }
-                    ?: node.text?.takeIf { it.isNotBlank() }
+                val candidateLabel = node.cleanIconLabel
                 val score = LabelNormalizer.labelScore(candidateLabel, targetLabel)
                 if (score > bestScore && candidateLabel != null) {
                     bestScore = score
@@ -362,7 +361,7 @@ object LauncherTreeParser {
                         isInFolder = isInFolder || insideLargeFolder,
                         folderName = parentFolderName ?: folderName,
                         isLargeFolderMiniIcon = insideLargeFolder,
-                        exactLabelMatch = score >= 95,
+                        exactLabelMatch = score >= 90,
                     )
                 }
                 return

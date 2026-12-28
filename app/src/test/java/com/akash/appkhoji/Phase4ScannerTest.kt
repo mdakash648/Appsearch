@@ -60,6 +60,82 @@ class Phase4ScannerTest {
         assertEquals("MissingApp", result.missingApps.first().label)
     }
 
+    @Test
+    fun scannerMatchesNotificationBadgedAndTruncatedIconsAndDualApps() = runTest {
+        val apps = listOf(
+            InstalledAppEntity("com.android.settings", "Main", 0L, "Settings"),
+            InstalledAppEntity("com.coolkit", "Main", 0L, "eWeLink"),
+            InstalledAppEntity("com.miui.bugreport", "Main", 0L, "Services & feedback"),
+            InstalledAppEntity("com.whatsapp", "Main", 0L, "WhatsApp"),
+            InstalledAppEntity("com.whatsapp", "Main", 999L, "WhatsApp", isDualApp = true),
+        )
+        val driver = object : LauncherDriver {
+            override val screenWidth = 1220
+            override val screenHeight = 2712
+            override val isCancelled = false
+            override suspend fun pressHome() = true
+            override suspend fun pressBack() = false
+            override suspend fun waitForLauncher(timeoutMs: Long) = currentSnapshot()
+            override suspend fun swipeNextPage() = false
+            override suspend fun swipePreviousPage() = false
+            override suspend fun tapBounds(bounds: ScreenRect) = false
+            override suspend fun clickNode(node: LauncherNode) = false
+            override suspend fun waitForTreeChange(previousSignature: String, timeoutMs: Long) = currentSnapshot()
+            override suspend fun currentSnapshot() = LauncherSnapshot(
+                AppInfoConstants.MIUI_HOME_PACKAGE,
+                LauncherNode(
+                    id = 1,
+                    packageName = AppInfoConstants.MIUI_HOME_PACKAGE,
+                    isVisibleToUser = true,
+                    children = listOf(
+                        LauncherNode(
+                            id = 2,
+                            viewId = LauncherTreeParser.WORKSPACE_ID,
+                            isVisibleToUser = true,
+                            children = listOf(
+                                LauncherNode(
+                                    id = 10, className = "android.widget.TextView",
+                                    text = "Settings", contentDescription = "Settings: 1 new notification",
+                                    bounds = ScreenRect(38, 260, 324, 570), isVisibleToUser = true, isClickable = true,
+                                ),
+                                LauncherNode(
+                                    id = 11, className = "android.widget.TextView",
+                                    text = "eWeLink", contentDescription = "eWeLink: 1 new notification",
+                                    bounds = ScreenRect(324, 260, 610, 570), isVisibleToUser = true, isClickable = true,
+                                ),
+                                LauncherNode(
+                                    id = 12, className = "android.widget.TextView",
+                                    text = "Services & fe...", contentDescription = "Services & fe...",
+                                    bounds = ScreenRect(610, 260, 896, 570), isVisibleToUser = true, isClickable = true,
+                                ),
+                                LauncherNode(
+                                    id = 13, className = "android.widget.TextView",
+                                    text = "WhatsApp", contentDescription = "WhatsApp: 2 new messages",
+                                    bounds = ScreenRect(38, 570, 324, 880), isVisibleToUser = true, isClickable = true,
+                                ),
+                                LauncherNode(
+                                    id = 14, className = "android.widget.TextView",
+                                    text = "WhatsApp", contentDescription = "WhatsApp",
+                                    bounds = ScreenRect(324, 570, 610, 880), isVisibleToUser = true, isClickable = true,
+                                ),
+                                LauncherNode(
+                                    id = 5, className = "android.widget.SeekBar",
+                                    contentDescription = "Page 1 of 1 pages", isVisibleToUser = true,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        }
+
+        val review = AutoScannerStateMachine(driver, apps, emptyList(), 6, 4).scan()
+        assertEquals(5, review.found.size)
+        assertTrue(review.unmatchedLabels.isEmpty())
+        assertTrue(review.missingApps.isEmpty())
+        assertTrue(review.found.any { it.app.userSerial == 999L })
+    }
+
     private class SimpleScanDriver : LauncherDriver {
         override val screenWidth = 1220
         override val screenHeight = 2712

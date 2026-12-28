@@ -31,9 +31,25 @@ data class LauncherNode(
     val isScrollable: Boolean = false,
     val children: List<LauncherNode> = emptyList(),
 ) {
+    /**
+     * Best label for generic nodes (prefers contentDescription for ImageViews/Cleaner/SeekBar).
+     */
     val bestLabel: String?
         get() = contentDescription?.takeIf { it.isNotBlank() }
             ?: text?.takeIf { it.isNotBlank() }
+
+    /**
+     * Best clean label for clickable app icons:
+     * On HyperOS 3, TextView `text` is ALWAYS the clean app name ("Settings", "eWeLink"),
+     * while `contentDescription` appends notification text ("Settings: 1 new notification").
+     * For ImageView mini-icons and Cleaner shortcuts, fall back to contentDescription.
+     */
+    val cleanIconLabel: String?
+        get() = if (className?.endsWith("TextView") == true) {
+            text?.takeIf { it.isNotBlank() } ?: contentDescription?.takeIf { it.isNotBlank() }
+        } else {
+            contentDescription?.takeIf { it.isNotBlank() } ?: text?.takeIf { it.isNotBlank() }
+        }
 }
 
 data class PageIndicatorInfo(
