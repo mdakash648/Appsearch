@@ -1,5 +1,9 @@
 package com.akash.appkhoji.ui.home
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -8,17 +12,14 @@ import com.akash.appkhoji.domain.search.AppSearchEngine
 import com.akash.appkhoji.domain.search.AppSearchItem
 import com.akash.appkhoji.domain.search.SearchResult
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class HomeUiState(
-    val query: String = "",
     val isLoading: Boolean = true,
     val totalApps: Int = 0,
     val duplicateLabels: Set<String> = emptySet(),
@@ -29,11 +30,12 @@ class HomeViewModel(
     private val appRepository: AppRepository,
 ) : ViewModel() {
 
-    private val _query = MutableStateFlow("")
-    val query: StateFlow<String> = _query.asStateFlow()
+    // Synchronous Compose state prevents cursor jumping / reversed typing on IME input.
+    var query by mutableStateOf("")
+        private set
 
     val uiState: StateFlow<HomeUiState> = combine(
-        _query,
+        snapshotFlow { query },
         appRepository.searchItems,
     ) { q, apps ->
         val dupes = apps
@@ -42,7 +44,6 @@ class HomeViewModel(
             .keys
         val results = AppSearchEngine.search(q, apps)
         HomeUiState(
-            query = q,
             isLoading = false,
             totalApps = apps.size,
             duplicateLabels = dupes,
@@ -57,11 +58,11 @@ class HomeViewModel(
         )
 
     fun onQueryChange(newQuery: String) {
-        _query.value = newQuery
+        query = newQuery
     }
 
     fun clearQuery() {
-        _query.value = ""
+        query = ""
     }
 
     fun syncApps() {

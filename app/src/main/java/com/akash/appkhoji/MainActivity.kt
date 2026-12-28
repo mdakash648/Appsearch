@@ -23,6 +23,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.akash.appkhoji.data.AppContainer
 import com.akash.appkhoji.data.prefs.AppPrefsState
+import com.akash.appkhoji.domain.launcher.FindRequest
+import com.akash.appkhoji.service.AppKhojiAccessibilityService
 import com.akash.appkhoji.ui.diagnostics.DiagnosticsScreen
 import com.akash.appkhoji.ui.home.HomeScreen
 import com.akash.appkhoji.ui.home.HomeViewModel
@@ -110,6 +112,7 @@ private fun AppKhojiNavHost(container: AppContainer) {
     ) {
         composable(AppRoutes.HOME) {
             HomeScreen(
+                query = homeViewModel.query,
                 uiState = homeState,
                 health = health,
                 completedSteps = completedSteps,
@@ -118,6 +121,28 @@ private fun AppKhojiNavHost(container: AppContainer) {
                 onQueryChange = homeViewModel::onQueryChange,
                 onClearQuery = homeViewModel::clearQuery,
                 onOpenApp = homeViewModel::launchApp,
+                onWhereApp = { item ->
+                    val service = AppKhojiAccessibilityService.activeInstance()
+                    if (service != null) {
+                        service.startFind(
+                            request = FindRequest(
+                                packageName = item.packageName,
+                                activity = item.activity,
+                                userSerial = item.userSerial,
+                                appLabel = item.label,
+                                savedLocations = item.locations,
+                                gridRows = prefs.gridRows,
+                                gridColumns = prefs.gridColumns,
+                                drawerEnabled = prefs.drawerEnabled,
+                            ),
+                            onOpenFallback = {
+                                scope.launch { container.appRepository.launchApp(item) }
+                            },
+                        )
+                    } else {
+                        navController.navigate(AppRoutes.ONBOARDING)
+                    }
+                },
                 onSaveAliases = homeViewModel::saveAliases,
                 onOpenOnboarding = { navController.navigate(AppRoutes.ONBOARDING) },
                 onOpenDiagnostics = { navController.navigate(AppRoutes.DIAGNOSTICS) },

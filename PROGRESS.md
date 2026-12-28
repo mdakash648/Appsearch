@@ -80,8 +80,26 @@ Status: **Completed (installed & launched on `1f1c4caf`; ready for user test)**
   - Merged manifest: zero forbidden permissions (`INTERNET`, `QUERY_ALL_PACKAGES`, `SYSTEM_ALERT_WINDOW`).
   - Installed & launched on `1f1c4caf` (`pidof com.akash.appkhoji` = `27749`, zero crashes).
 
+## Phase 3 — Navigator, find flow, highlight overlay (+ search cursor fix)
+Status: **Completed (installed & launched on `1f1c4caf`; ready for real-device testing)**
+
+### Bug fix from Phase 2
+- Fixed search box cursor jump / reversed typing (`"camscaner"` → `"amscanerc"`): `OutlinedTextField` was bound to `uiState.query` bouncing asynchronously through `flowOn(Dispatchers.Default)`. Moved `query` to synchronous Compose `mutableStateOf` inside `HomeViewModel` fed into `snapshotFlow { query }` for background filtering.
+
+### Completed in Phase 3
+- **Platform-independent launcher domain:** `LauncherNode`, `LabelNormalizer` (strips unread counts, badges, `"39%"` percentages), `GridMath` (verified Redmi Turbo 3 4×6 home, dock, and 3-column folder grid math), `LauncherTreeParser` (uses real HyperOS 3 `com.miui.home` view IDs: `workspace`, `hotseat_content_screen`, `folder_cling`, `folder_grid_view`, `title`, `icon_title`, `clear_content_body`, `SeekBar` `"Page X of Y pages"` + clickable dots, 2×2 **Large Folder** mini-icons + safe `icon_title` tap bounds, off-screen workspace page peek!).
+- **Navigator state machine (`NavigatorStateMachine`):** `GLOBAL_ACTION_HOME` → check visible page/dock → try saved location → fast HyperOS 3 tree peek & dot click jump → full page sweep (opening collapsed/large folders safely, bouncing back home on unexpected app launch) → approximate grid cell fallback → Not Found with **Open** & **Rescan**.
+- **Driver (`AccessibilityLauncherDriver`):** Event-driven waits (`SharedFlow` from `onAccessibilityEvent` with timeouts, no blind sleeps), `dispatchGesture` percentage swipes, safe node caching.
+- **Overlays (`TYPE_ACCESSIBILITY_OVERLAY` only):**
+  - `HighlightOverlayController`: pulsing ring window (`FLAG_NOT_TOUCHABLE` so it NEVER blocks taps on the icon!) + separate clickable info/close chip (`পেজ X · রো Y · কলাম Z` / `ডক` / `ফোল্ডার` / `আনুমানিক`, auto-dismiss after 8s, on close tap, or on app launch!).
+  - `StatusOverlayController`: progress pill with **Cancel** button + Not Found pill with **Open**, **Rescan**, and Close.
+- **Safety & persistence:** Single operation at a time; cancels on user Cancel, leaving launcher, incoming call (`AudioManager.mode`), or `ACTION_SCREEN_OFF`. Persists discovered locations as `SCAN` without overwriting `MANUAL` entries.
+- **Verified:**
+  - `.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon`: **BUILD SUCCESSFUL** (21/21 unit tests passed, 0 compiler warnings).
+  - Merged manifest: zero forbidden permissions.
+  - Installed & launched on `1f1c4caf` (`pidof com.akash.appkhoji` = `6678`).
+
 ### Next Phases
-- Phase 3: Navigator, find flow, highlight overlay (using verified HyperOS 3 `com.miui.home` view IDs & bounds)
 - Phase 4: Auto scan and review
 - Phase 5: Manual editor, JSON import/export, AI prompt
 - Phase 6: Floating bubble, home widget, Quick Settings tile

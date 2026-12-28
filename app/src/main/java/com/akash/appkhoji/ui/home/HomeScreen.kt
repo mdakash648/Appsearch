@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.akash.appkhoji.R
 import com.akash.appkhoji.data.apps.AppIconLoader
+import com.akash.appkhoji.data.db.LocationArea
 import com.akash.appkhoji.domain.model.AccessibilityHealth
 import com.akash.appkhoji.domain.search.AppSearchItem
 import com.akash.appkhoji.domain.search.MatchType
@@ -65,6 +66,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    query: String,
     uiState: HomeUiState,
     health: AccessibilityHealth,
     completedSteps: Int,
@@ -73,6 +75,7 @@ fun HomeScreen(
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
     onOpenApp: (AppSearchItem, () -> Unit) -> Unit,
+    onWhereApp: (AppSearchItem) -> Unit,
     onSaveAliases: (AppSearchItem, List<String>, () -> Unit) -> Unit,
     onOpenOnboarding: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -134,9 +137,9 @@ fun HomeScreen(
                 )
             }
 
-            // Google-style rounded instant search bar
+            // Google-style rounded instant search bar (bound to synchronous Compose state)
             OutlinedTextField(
-                value = uiState.query,
+                value = query,
                 onValueChange = onQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -155,7 +158,7 @@ fun HomeScreen(
                     )
                 },
                 trailingIcon = {
-                    if (uiState.query.isNotEmpty()) {
+                    if (query.isNotEmpty()) {
                         IconButton(onClick = onClearQuery) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
@@ -176,7 +179,7 @@ fun HomeScreen(
 
             if (!uiState.isLoading) {
                 Text(
-                    text = if (uiState.query.isBlank()) {
+                    text = if (query.isBlank()) {
                         stringResource(R.string.home_app_count_total, uiState.totalApps)
                     } else {
                         stringResource(R.string.home_app_count_results, uiState.results.size)
@@ -229,7 +232,7 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = stringResource(R.string.home_empty_body, uiState.query),
+                                text = stringResource(R.string.home_empty_body, query),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -261,10 +264,15 @@ fun HomeScreen(
                                     }
                                 },
                                 onWhereClick = {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            context.getString(R.string.home_locate_phase3_note, result.item.label),
-                                        )
+                                    if (health.isFullyActive) {
+                                        onWhereApp(result.item)
+                                    } else {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.home_locate_phase3_note),
+                                            )
+                                        }
+                                        onOpenOnboarding()
                                     }
                                 },
                                 onEditAliasesClick = { editingItem = result.item },
@@ -374,6 +382,25 @@ private fun AppResultRow(
                         }
                     }
 
+                    val loc = item.locations.firstOrNull()
+                    if (loc != null) {
+                        val locText = when {
+                            loc.area == LocationArea.DOCK -> stringResource(R.string.home_location_saved_dock, loc.column)
+                            !loc.folderName.isNullOrBlank() -> stringResource(
+                                R.string.home_location_saved_folder,
+                                loc.page,
+                                loc.folderName,
+                            )
+                            else -> stringResource(R.string.home_location_saved_home, loc.page, loc.row, loc.column)
+                        }
+                        Text(
+                            text = locText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (showPackageSubtitle) {
                         Text(
                             text = item.packageName,

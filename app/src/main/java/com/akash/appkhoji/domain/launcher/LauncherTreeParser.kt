@@ -1,0 +1,331 @@
+package com.akash.appkhoji.domain.launcher
+
+/**
+ * Parses real Xiaomi HyperOS / MIUI launcher node trees (`com.miui.home`) and
+ * falls back gracefully to generic heuristics for POCO launcher (`com.mi.android.globallauncher`).
+ */
+object LauncherTreeParser {
+    const val WORKSPACE_ID = "com.miui.home:id/workspace"
+    const val HOTSEAT_ID = "com.miui.home:id/hotseat_content_screen"
+    const val FOLDER_CLING_ID = "com.miui.home:id/folder_cling"
+    const val FOLDER_ID = "com.miui.home:id/folder"
+    const val FOLDER_GRID_ID = "com.miui.home:id/folder_grid_view"
+    const val FOLDER_TITLE_ID = "com.miui.home:id/title"
+    const val ICON_TITLE_ID = "com.miui.home:id/icon_title"
+    const val PREVIEW_CONTAINER_ID = "com.miui.home:id/preview_icons_container"
+    const val WIDGET_CONTAINER_ID = "com.miui.home:id/widget_container"
+    const val CLEAR_BODY_ID = "com.miui.home:id/clear_content_body"
+
+    private val pageIndicatorRegex = Regex("""(?:Page|পেজ)\s+(\d+)\s+(?:of|এর)\s+(\d+)""", RegexOption.IGNORE_CASE)
+    private val dotScreenRegex = Regex("""^(\d+)\s+screen$""", RegexOption.IGNORE_CASE)
+
+    fun isFolderOpen(root: LauncherNode): Boolean {
+        return findFirstById(root, FOLDER_CLING_ID) != null ||
+            findFirstById(root, FOLDER_GRID_ID) != null ||
+            findFirstById(root, FOLDER_ID) != null
+    }
+
+    fun getOpenFolderName(root: LauncherNode): String? {
+        val folderNode = findFirstById(root, FOLDER_ID) ?: return null
+        val titleNode = findFirstById(folderNode, FOLDER_TITLE_ID)
+        return titleNode?.text?.trim()?.takeIf { it.isNotEmpty() }
+            ?: folderNode.contentDescription?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun getOpenFolderGridBounds(root: LauncherNode): ScreenRect? {
+        return findFirstById(root, FOLDER_GRID_ID)?.bounds?.takeIf { !it.isEmpty }
+    }
+
+    fun parsePageIndicator(root: LauncherNode): PageIndicatorInfo? {
+        val seekBar = findFirst(root) { node ->
+            node.className?.endsWith("SeekBar") == true &&
+                node.contentDescription?.let { pageIndicatorRegex.containsMatchIn(it) } == true
+        } ?: findFirst(root) { node ->
+            node.contentDescription?.let { pageIndicatorRegex.containsMatchIn(it) } == true
+        } ?: return null
+
+        val match = pageIndicatorRegex.find(seekBar.contentDescription.orEmpty()) ?: return null
+        val current = match.groupValues[1].toIntOrNull() ?: return null
+        val total = match.groupValues[2].toIntOrNull() ?: return null
+
+        val dots = linkedMapOf<Int, LauncherNode>()
+        walk(seekBar) { node ->
+            val desc = node.contentDescription ?: return@walk
+            val dotMatch = dotScreenRegex.matchEntire(desc.trim()) ?: return@walk
+            val pageNum = dotMatch.groupValues[1].toIntOrNull() ?: return@walk
+            if (node.isClickable && node.isVisibleToUser) {
+                dots[pageNum] = node
+            }
+        }
+
+        return PageIndicatorInfo(
+            currentPage = current,
+            totalPages = total,
+            clickableDots = dots,
+        )
+    }
+
+    /**
+     * HyperOS 3 keeps all home pages inside `com.miui.home:id/workspace` simultaneously.
+     * Returns the 1-based page indices whose subtree contains a matching app icon label.
+     */
+    fun peekPagesContainingLabel(root: LauncherNode, targetLabel: String): List<Int> {
+        val workspace = findFirstById(root, WORKSPACE_ID) ?: return emptyList()
+        val matchingPages = mutableListOf<Int>()
+        var pageIndex = 0
+        for (child in workspace.children) {
+            if (child.className?.endsWith("SeekBar") == true) continue
+            pageIndex++
+            var foundOnPage = false
+            walk(child) { node ->
+                if (foundOnPage) return@walk
+                if (isWidgetSubtree(node)) return@walk
+                val cls = node.className.orEmpty()
+                val isIconCandidate = (node.isClickable && (cls.endsWith("TextView") || cls.endsWith("ImageView"))) ||
+                    node.viewId == CLEAR_BODY_ID
+                if (isIconCandidate && LabelNormalizer.labelScore(node.bestLabel, targetLabel) >= 95) {
+                    foundOnPage = true
+                }
+            }
+            if (foundOnPage) matchingPages.add(pageIndex)
+        }
+        return matchingPages
+    }
+
+    /**
+     * Computes a lightweight text signature of the currently visible page to detect page changes.
+     */
+    fun visiblePageSignature(root: LauncherNode): String {
+        val indicator = parsePageIndicator(root)
+        val labels = mutableListOf<String>()
+        val scopeNode = findFirstById(root, FOLDER_GRID_ID)
+            ?: findFirstById(root, WORKSPACE_ID)
+            ?: root
+        walk(scopeNode) { node ->
+            if (!node.isVisibleToUser) return@walk
+            if (node.isClickable && !node.bestLabel.isNullOrBlank()) {
+                val clean = LabelNormalizer.normalize(node.bestLabel)
+                if (clean.isNotEmpty() && !dotScreenRegex.matches(clean) && labels.size < 12) {
+                    labels.add(clean)
+                }
+            }
+        }
+        return "p=${indicator?.currentPage ?: "?"}|${labels.joinToString(",")}"
+    }
+
+    /**
+     * Searches ONLY visible nodes in the currently open folder, visible workspace page,
+     * visible large-folder mini icons, and visible dock for the target app label.
+     */
+    fun findVisibleMatch(
+        root: LauncherNode,
+        targetLabel: String,
+    ): FoundNodeMatch? {
+        if (isFolderOpen(root)) {
+            val folderGrid = findFirstById(root, FOLDER_GRID_ID) ?: root
+            val folderName = getOpenFolderName(root)
+            return findBestIconInContainer(
+                container = folderGrid,
+                targetLabel = targetLabel,
+                isInDock = false,
+                isInFolder = true,
+                folderName = folderName,
+            )
+        }
+
+        // 1. Check dock (`hotseat_content_screen`)
+        val hotseat = findFirstById(root, HOTSEAT_ID)
+        val dockMatch = hotseat?.let {
+            findBestIconInContainer(
+                container = it,
+                targetLabel = targetLabel,
+                isInDock = true,
+                isInFolder = false,
+                folderName = null,
+            )
+        }
+        if (dockMatch != null && dockMatch.exactLabelMatch) return dockMatch
+
+        // 2. Check visible workspace page (including Large Folder mini-icons!)
+        val workspace = findFirstById(root, WORKSPACE_ID) ?: root
+        val workspaceMatch = findBestIconInContainer(
+            container = workspace,
+            targetLabel = targetLabel,
+            isInDock = false,
+            isInFolder = false,
+            folderName = null,
+        )
+        return workspaceMatch ?: dockMatch
+    }
+
+    /**
+     * Lists all visible collapsed/large folders on the current page so the navigator can open them safely.
+     */
+    fun listVisibleFolders(
+        root: LauncherNode,
+        screenWidth: Int,
+    ): List<FolderCandidate> {
+        val workspace = findFirstById(root, WORKSPACE_ID) ?: return emptyList()
+        val normalCellMaxWidth = (screenWidth * 0.30f).toInt().coerceAtLeast(1)
+        val folders = mutableListOf<FolderCandidate>()
+
+        fun visit(node: LauncherNode) {
+            if (!node.isVisibleToUser) return
+            if (node.viewId == WIDGET_CONTAINER_ID || node.viewId == HOTSEAT_ID) return
+            if (node.className?.endsWith("SeekBar") == true) return
+
+            val isFolderContainer = node.isClickable &&
+                node.className?.endsWith("RelativeLayout") == true &&
+                node.viewId != CLEAR_BODY_ID &&
+                !node.bounds.isEmpty &&
+                hasFolderStructure(node)
+
+            if (isFolderContainer) {
+                val titleNode = findFirstById(node, ICON_TITLE_ID)
+                val name = titleNode?.text?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: node.contentDescription?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "Folder"
+                val isLarge = node.bounds.width > normalCellMaxWidth
+                val tapBounds = if (isLarge && titleNode != null && !titleNode.bounds.isEmpty) {
+                    // Safe tap area on HyperOS 3 Large Folders: tap title strip to open without launching an app!
+                    titleNode.bounds
+                } else {
+                    node.bounds
+                }
+                val miniIcons = if (isLarge) {
+                    buildList {
+                        walk(node) { ch ->
+                            if (ch !== node &&
+                                ch.isVisibleToUser &&
+                                ch.isClickable &&
+                                ch.className?.endsWith("ImageView") == true &&
+                                !ch.contentDescription.isNullOrBlank() &&
+                                !ch.bounds.isEmpty
+                            ) {
+                                add(ch)
+                            }
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
+                folders.add(
+                    FolderCandidate(
+                        containerNode = node,
+                        name = name,
+                        tapBounds = tapBounds,
+                        isLargeFolder = isLarge,
+                        miniIcons = miniIcons,
+                    ),
+                )
+                return
+            }
+
+            node.children.forEach(::visit)
+        }
+
+        visit(workspace)
+        return folders
+    }
+
+    private fun findBestIconInContainer(
+        container: LauncherNode,
+        targetLabel: String,
+        isInDock: Boolean,
+        isInFolder: Boolean,
+        folderName: String?,
+    ): FoundNodeMatch? {
+        var bestMatch: FoundNodeMatch? = null
+        var bestScore = 0
+
+        fun visit(node: LauncherNode, parentFolderName: String?, insideLargeFolder: Boolean) {
+            if (!node.isVisibleToUser) return
+            if (node.viewId == WIDGET_CONTAINER_ID) return
+            if (node.className?.endsWith("SeekBar") == true) return
+
+            val cls = node.className.orEmpty()
+            val isFolderContainer = !isInFolder &&
+                node.isClickable &&
+                cls.endsWith("RelativeLayout") &&
+                hasFolderStructure(node)
+
+            if (isFolderContainer) {
+                val fName = findFirstById(node, ICON_TITLE_ID)?.text?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: node.contentDescription?.trim()?.takeIf { it.isNotEmpty() }
+                // Recurse ONLY to inspect Large Folder clickable mini-icons!
+                val isLarge = node.children.any { hasClickableMiniIcon(it) }
+                if (isLarge) {
+                    node.children.forEach { visit(it, fName, true) }
+                }
+                return
+            }
+
+            // Regular icon (TextView), Cleaner shortcut (clear_content_body), or Large Folder mini-icon (ImageView)
+            val isIconCandidate = !node.bounds.isEmpty && (
+                (node.isClickable && cls.endsWith("TextView")) ||
+                    (insideLargeFolder && node.isClickable && cls.endsWith("ImageView")) ||
+                    node.viewId == CLEAR_BODY_ID
+                )
+
+            if (isIconCandidate) {
+                val candidateLabel = node.contentDescription?.takeIf { it.isNotBlank() }
+                    ?: node.text?.takeIf { it.isNotBlank() }
+                val score = LabelNormalizer.labelScore(candidateLabel, targetLabel)
+                if (score > bestScore && candidateLabel != null) {
+                    bestScore = score
+                    bestMatch = FoundNodeMatch(
+                        node = node,
+                        label = LabelNormalizer.normalize(candidateLabel),
+                        bounds = node.bounds,
+                        isInDock = isInDock,
+                        isInFolder = isInFolder || insideLargeFolder,
+                        folderName = parentFolderName ?: folderName,
+                        isLargeFolderMiniIcon = insideLargeFolder,
+                        exactLabelMatch = score >= 95,
+                    )
+                }
+                return
+            }
+
+            node.children.forEach { visit(it, parentFolderName, insideLargeFolder) }
+        }
+
+        visit(container, folderName, false)
+        return bestMatch
+    }
+
+    private fun hasFolderStructure(node: LauncherNode): Boolean {
+        if (findFirstById(node, PREVIEW_CONTAINER_ID) != null) return true
+        return node.children.any { hasClickableMiniIcon(it) }
+    }
+
+    private fun hasClickableMiniIcon(node: LauncherNode): Boolean {
+        if (node.isClickable && node.className?.endsWith("ImageView") == true && !node.contentDescription.isNullOrBlank()) {
+            return true
+        }
+        return node.children.any(::hasClickableMiniIcon)
+    }
+
+    private fun isWidgetSubtree(node: LauncherNode): Boolean {
+        return node.viewId == WIDGET_CONTAINER_ID
+    }
+
+    fun findFirstById(root: LauncherNode, viewId: String): LauncherNode? =
+        findFirst(root) { it.viewId == viewId }
+
+    fun findFirst(root: LauncherNode, predicate: (LauncherNode) -> Boolean): LauncherNode? {
+        if (predicate(root)) return root
+        for (ch in root.children) {
+            val found = findFirst(ch, predicate)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    fun walk(root: LauncherNode, action: (LauncherNode) -> Unit) {
+        action(root)
+        for (ch in root.children) {
+            walk(ch, action)
+        }
+    }
+}
