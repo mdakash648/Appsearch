@@ -38,6 +38,23 @@ Status: **Completed (installed & launched on `1f1c4caf`; waiting for user to cap
   - Merged manifest: zero forbidden permissions (`INTERNET`, `QUERY_ALL_PACKAGES`, `SYSTEM_ALERT_WINDOW`).
   - Installed & launched on `1f1c4caf` (`pidof com.akash.appkhoji` = running, zero crashes).
 
+### Real HyperOS 3 (`com.miui.home`) dump findings (Redmi Turbo 3, `1220×2712`, `statusBar=124px`, `navBar=0px`)
+- **Home (`dump_20261228_224144_home.json`, Page 1/14) & Page 2 (`dump_20261228_224250_drawer.json`, Page 2/14):**
+  - Zero truncation (`truncated=0`).
+  - `com.miui.home:id/workspace` contains all **14 pages** at once (14 `FrameLayout` children + 1 `SeekBar` page indicator).
+  - `SeekBar` exposes `contentDescription="Page X of 14 pages"` and 10 clickable dot `ImageView`s (`"1 screen"`..`"10 screen"`).
+  - Every visible app icon is a clickable/long-clickable `TextView` with both `text` and `contentDescription` set to the exact label, plus exact `boundsInScreen`.
+  - Exact 4×6 grid: cols `[38..324]`, `[324..610]`, `[610..896]`, `[896..1182]` (286px); rows `[260..570]`, `[570..880]`, `[880..1190]`, `[1190..1500]`, `[1500..1810]`, `[1810..2120]` (310px).
+  - Dock (`com.miui.home:id/hotseat_content_screen`): `[12,2305,1208,2615]`, 4 icons.
+  - Collapsed folders: clickable `RelativeLayout` (`desc=<folderName>`) with `icon_container` → `preview_icons_container` (`item1..item9`) and `icon_title_container` → `icon_title`. Found 4 standard 1×1 folders across pages 2, 4, 5, 6 (no large folders).
+  - Widgets: `com.miui.home:id/widget_container` (2 widgets on Page 1).
+  - MIUI Cleaner shortcut: `clear_content_body` (`desc="Cleaner"`, dynamic percentage badge `"41%"` in `icon_title`).
+  - Off-screen pages expose labels with `isVisibleToUser=false` and clipped/offset bounds (`left > 1220`, `right = 1220`).
+- **Missing / mis-captured dumps:**
+  - Both `*_folder.json` dumps captured file-manager apps (`com.android.fileexplorer`, `com.cxinventor.file.explorer`), not an opened home-screen app folder.
+  - `*_drawer.json` captured Home Page 2 of 14 (no app drawer open).
+  - App Vault is not used by user.
+
 ### Next Phases
 - Review real dumps from Redmi Turbo 3 (Home, Folder, Large Folder, Drawer, App Vault) before starting Phase 2.
 - Phase 2: App list, search, open
