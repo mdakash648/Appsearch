@@ -1,9 +1,18 @@
 package com.akash.appkhoji
 
 import android.app.Application
+import com.akash.appkhoji.data.AppContainer
 
 /**
  * Application entry point for AppKhoji.
- * Manual dependency container will live here as data/domain layers are added.
+ * Holds the manual dependency injection container.
  */
-class AppKhojiApp : Application()
+class AppKhojiApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}

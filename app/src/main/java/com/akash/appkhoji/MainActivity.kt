@@ -4,195 +4,161 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.akash.appkhoji.data.AppContainer
+import com.akash.appkhoji.data.prefs.AppPrefsState
+import com.akash.appkhoji.ui.diagnostics.DiagnosticsScreen
+import com.akash.appkhoji.ui.home.HomeScreen
+import com.akash.appkhoji.ui.navigation.AppRoutes
+import com.akash.appkhoji.ui.onboarding.OnboardingScreen
 import com.akash.appkhoji.ui.theme.AppKhojiTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        val container = (application as AppKhojiApp).container
+
         setContent {
             AppKhojiTheme {
-                Phase0HomeScreen(versionName = BuildConfig.VERSION_NAME)
+                AppKhojiNavHost(container = container)
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Phase0HomeScreen(versionName: String) {
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Surface(
-                modifier = Modifier.size(80.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                tonalElevation = 4.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
+private fun AppKhojiNavHost(container: AppContainer) {
+    val navController = rememberNavController()
+    val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-            Spacer(modifier = Modifier.height(20.dp))
+    val prefs by container.preferences.state.collectAsState(initial = AppPrefsState())
+    val health by container.accessibilityStatusMonitor.health.collectAsState()
+    val dumps by container.dumpRepository.dumps.collectAsState()
 
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+    var isIgnoringBattery by remember {
+        mutableStateOf(container.accessibilityStatusMonitor.isIgnoringBatteryOptimizations())
+    }
+    var miuiPopupAllowed by remember {
+        mutableStateOf(container.accessibilityStatusMonitor.checkMiuiBackgroundPopupBestEffort())
+    }
+    var miuiAutostartAllowed by remember {
+        mutableStateOf(container.accessibilityStatusMonitor.checkMiuiAutostartBestEffort())
+    }
 
-            Spacer(modifier = Modifier.height(6.dp))
+    LaunchedEffect(Unit) {
+        container.dumpRepository.refresh()
+    }
 
-            Text(
-                text = stringResource(R.string.app_subtitle),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.phase0_badge),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-
-                    Text(
-                        text = stringResource(R.string.phase0_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-
-                    Text(
-                        text = stringResource(R.string.phase0_description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        AssistChip(
-                            onClick = {},
-                            label = { Text(stringResource(R.string.phase0_privacy_chip)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shield,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                        )
-                        AssistChip(
-                            onClick = {},
-                            label = { Text(stringResource(R.string.phase0_theme_chip)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Palette,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.phase0_version_label, versionName),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                container.accessibilityStatusMonitor.refresh()
+                isIgnoringBattery = container.accessibilityStatusMonitor.isIgnoringBatteryOptimizations()
+                miuiPopupAllowed = container.accessibilityStatusMonitor.checkMiuiBackgroundPopupBestEffort()
+                miuiAutostartAllowed = container.accessibilityStatusMonitor.checkMiuiAutostartBestEffort()
+                scope.launch { container.dumpRepository.refresh() }
             }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-}
 
-@Preview(showBackground = true)
-@Composable
-private fun Phase0HomePreviewLight() {
-    AppKhojiTheme(darkTheme = false, dynamicColor = false) {
-        Phase0HomeScreen(versionName = "1.0.0")
-    }
-}
+    val restrictedDone = prefs.restrictedSettingsConfirmed || health.isEnabledInSettings
+    val popupDone = (miuiPopupAllowed == true) || prefs.backgroundPopupConfirmed
+    val autostartDone = (miuiAutostartAllowed == true && isIgnoringBattery) ||
+        prefs.autostartBatteryLockConfirmed
+    val completedSteps = listOf(
+        prefs.consentAccepted,
+        restrictedDone,
+        health.isFullyActive,
+        popupDone,
+        autostartDone,
+    ).count { it }
 
-@Preview(showBackground = true)
-@Composable
-private fun Phase0HomePreviewDark() {
-    AppKhojiTheme(darkTheme = true, dynamicColor = false) {
-        Phase0HomeScreen(versionName = "1.0.0")
+    NavHost(
+        navController = navController,
+        startDestination = AppRoutes.HOME,
+    ) {
+        composable(AppRoutes.HOME) {
+            HomeScreen(
+                versionName = BuildConfig.VERSION_NAME,
+                health = health,
+                completedSteps = completedSteps,
+                totalSteps = 5,
+                dumpCount = dumps.size,
+                onOpenOnboarding = { navController.navigate(AppRoutes.ONBOARDING) },
+                onOpenDiagnostics = { navController.navigate(AppRoutes.DIAGNOSTICS) },
+            )
+        }
+
+        composable(AppRoutes.ONBOARDING) {
+            OnboardingScreen(
+                prefs = prefs,
+                health = health,
+                isIgnoringBatteryOptimization = isIgnoringBattery,
+                miuiPopupAllowedBestEffort = miuiPopupAllowed,
+                miuiAutostartAllowedBestEffort = miuiAutostartAllowed,
+                onBack = { navController.popBackStack() },
+                onConsentChange = { scope.launch { container.preferences.setConsentAccepted(it) } },
+                onRestrictedConfirmedChange = {
+                    scope.launch { container.preferences.setRestrictedSettingsConfirmed(it) }
+                },
+                onBackgroundPopupConfirmedChange = {
+                    scope.launch { container.preferences.setBackgroundPopupConfirmed(it) }
+                },
+                onAutostartConfirmedChange = {
+                    scope.launch { container.preferences.setAutostartBatteryLockConfirmed(it) }
+                },
+                onOpenDiagnostics = {
+                    navController.navigate(AppRoutes.DIAGNOSTICS) {
+                        popUpTo(AppRoutes.HOME)
+                    }
+                },
+            )
+        }
+
+        composable(AppRoutes.DIAGNOSTICS) {
+            DiagnosticsScreen(
+                health = health,
+                overlayEnabled = prefs.diagnosticsOverlayEnabled,
+                selectedTag = prefs.nextCaptureTag,
+                dumps = dumps,
+                dumpRepository = container.dumpRepository,
+                onBack = { navController.popBackStack() },
+                onOpenOnboarding = { navController.navigate(AppRoutes.ONBOARDING) },
+                onOverlayToggle = {
+                    scope.launch { container.preferences.setDiagnosticsOverlayEnabled(it) }
+                },
+                onTagSelected = {
+                    scope.launch { container.preferences.setNextCaptureTag(it) }
+                },
+                onDeleteDump = { name ->
+                    scope.launch { container.dumpRepository.deleteDump(name) }
+                },
+                onClearAll = {
+                    scope.launch { container.dumpRepository.clearAll() }
+                },
+            )
+        }
     }
 }

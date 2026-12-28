@@ -2,10 +2,109 @@
 <resources>
     <string name="app_name">অ্যাপখোঁজি</string>
     <string name="app_subtitle">শাওমি ফোনে যেকোনো অ্যাপ মুহূর্তে খুঁজে বের করুন</string>
-    <string name="phase0_badge">ফেজ ০ · প্রজেক্ট প্রস্তুত</string>
-    <string name="phase0_title">অ্যাপখোঁজি সফলভাবে চালু হয়েছে</string>
-    <string name="phase0_description">এটি বেস প্রজেক্ট। পরবর্তী ধাপে (ফেজ ১) অ্যাক্সেসিবিলিটি সার্ভিস, অনবোর্ডিং এবং ডায়াগনস্টিক টুল যোগ করা হবে।</string>
-    <string name="phase0_privacy_chip">অফলাইন · কোনো ইন্টারনেট পারমিশন নেই</string>
-    <string name="phase0_theme_chip">Material 3 · ডাইনামিক কালার</string>
-    <string name="phase0_version_label">সংস্করণ %1$s</string>
+    <string name="version_label">সংস্করণ %1$s</string>
+
+    <!-- Accessibility service metadata -->
+    <string name="accessibility_service_label">অ্যাপখোঁজি (AppKhoji)</string>
+    <string name="accessibility_service_description">হোম স্ক্রিন, ফোল্ডার ও অ্যাপ ড্রয়ারে ইনস্টল করা অ্যাপ খুঁজে বের করে হাইলাইট করতে এবং অটো-স্ক্যান করতে ব্যবহৃত হয়। কোনো ডেটা ফোনের বাইরে পাঠানো হয় না।</string>
+
+    <!-- Common -->
+    <string name="action_back">ফিরে যান</string>
+    <string name="action_open_settings">সেটিংস খুলুন</string>
+    <string name="action_fix_now">এখনই ঠিক করুন</string>
+    <string name="action_close">বন্ধ করুন</string>
+    <string name="action_cancel">বাতিল</string>
+    <string name="action_delete">মুছে ফেলুন</string>
+    <string name="action_share">শেয়ার করুন</string>
+    <string name="action_confirm_done">আমি চালু করেছি</string>
+    <string name="status_done">চালু</string>
+    <string name="status_pending">বাকি</string>
+    <string name="status_needs_reconnect">সংযোগ বিচ্ছিন্ন</string>
+    <string name="status_user_confirmed">নিশ্চিত করা হয়েছে</string>
+    <string name="privacy_chip">সম্পূর্ণ অফলাইন · ইন্টারনেট পারমিশন নেই</string>
+
+    <!-- Service status banner -->
+    <string name="banner_service_disabled_title">অ্যাক্সেসিবিলিটি সার্ভিস বন্ধ আছে</string>
+    <string name="banner_service_disabled_body">অ্যাপ খুঁজে বের করতে ও ডায়াগনস্টিক ক্যাপচার করতে সার্ভিসটি চালু করুন।</string>
+    <string name="banner_service_killed_title">সার্ভিসটি সিস্টেম বন্ধ করে দিয়েছে</string>
+    <string name="banner_service_killed_body">সেটিংসে চালু থাকলেও সার্ভিসটি সংযুক্ত নেই। অ্যাক্সেসিবিলিটি পেজে গিয়ে বন্ধ করে আবার চালু করুন এবং অটোস্টার্ট/ব্যাটারি সেটিংস চেক করুন।</string>
+
+    <!-- Home screen (Phase 1) -->
+    <string name="home_phase_badge">ফেজ ১ · সেটআপ ও ডায়াগনস্টিক্স</string>
+    <string name="home_status_connected">অ্যাক্সেসিবিলিটি সার্ভিস সক্রিয়</string>
+    <string name="home_status_not_ready">সেটআপ সম্পূর্ণ করুন</string>
+    <string name="home_card_onboarding_title">সেটআপ ও পারমিশন চেকলিস্ট</string>
+    <string name="home_card_onboarding_desc">সম্মতি, সীমাবদ্ধ সেটিংস, অ্যাক্সেসিবিলিটি, ব্যাকগ্রাউন্ড পপ-আপ এবং অটোস্টার্ট/ব্যাটারি সেটিংস</string>
+    <string name="home_card_onboarding_progress">%1$d / %2$d ধাপ সম্পন্ন</string>
+    <string name="home_card_diagnostics_title">ডায়াগনস্টিক্স (নোড ট্রি ক্যাপচার)</string>
+    <string name="home_card_diagnostics_desc">হোম, ফোল্ডার, বড় ফোল্ডার, ড্রয়ার ও App Vault-এর ভিউ ডাম্প সংরক্ষণ করুন</string>
+    <string name="home_card_diagnostics_count">%1$dটি ডাম্প সংরক্ষিত</string>
+    <string name="home_next_phase_note">সার্চ ও হাইলাইট ফিচার ফেজ ২ এবং ফেজ ৩-এ যোগ করা হবে — আগে শাওমি লঞ্চারের ডাম্প যাচাই করা হচ্ছে।</string>
+
+    <!-- Onboarding screen -->
+    <string name="onboarding_title">সেটআপ চেকলিস্ট</string>
+    <string name="onboarding_intro">শাওমি HyperOS / MIUI-তে নির্ভরযোগ্যভাবে কাজ করতে নিচের ৫টি ধাপ সম্পন্ন করুন। প্রতিটি ধাপের পাশে বর্তমান অবস্থা দেখাবে।</string>
+
+    <string name="step1_title">১. সম্মতি ও গোপনীয়তা</string>
+    <string name="step1_desc">অ্যাপখোঁজি শুধু লঞ্চারের আইকন, নাম ও অবস্থান পড়বে যাতে আপনার খোঁজা অ্যাপটি দেখাতে পারে। ফোনের কোনো তথ্য, মেসেজ বা পাসওয়ার্ড পড়া বা বাইরে পাঠানো হয় না — অ্যাপে কোনো ইন্টারনেট পারমিশনই নেই।</string>
+    <string name="step1_accept">আমি বুঝেছি ও সম্মত</string>
+
+    <string name="step2_title">২. সীমাবদ্ধ সেটিংসের অনুমতি দিন</string>
+    <string name="step2_desc">বাইরে থেকে APK ইনস্টল করলে Android 13+ এ অ্যাক্সেসিবিলিটি লক থাকে। App Info খুলে নিচের বা ডানের মেনু (⋮) থেকে “Allow restricted settings” চালু করুন।</string>
+    <string name="step2_button">App Info খুলুন</string>
+
+    <string name="step3_title">৩. অ্যাক্সেসিবিলিটি সার্ভিস চালু করুন</string>
+    <string name="step3_desc">Downloaded apps / Installed services থেকে “অ্যাপখোঁজি (AppKhoji)” নির্বাচন করে চালু করুন।</string>
+    <string name="step3_button">Accessibility খুলুন</string>
+
+    <string name="step4_title">৪. ব্যাকগ্রাউন্ডে পপ-আপ উইন্ডোর অনুমতি</string>
+    <string name="step4_desc">App Info → Other permissions → “Display pop-up windows while running in the background” Always allow করুন। শাওমি ফোনে এটি ছাড়া পপআপ সার্চ ঠিকমতো খোলে না।</string>
+    <string name="step4_button">পারমিশন সেটিংস খুলুন</string>
+
+    <string name="step5_title">৫. অটোস্টার্ট, ব্যাটারি ও রিসেন্ট লক</string>
+    <string name="step5_desc">সিস্টেম যেন সার্ভিস বন্ধ না করে: (ক) Autostart চালু করুন, (খ) Battery saver → “No restrictions” দিন, (গ) Recents-এ অ্যাপখোঁজি টেনে Lock আইকন দিন।</string>
+    <string name="step5_autostart_button">Autostart খুলুন</string>
+    <string name="step5_battery_button">Battery সেটিংস খুলুন</string>
+    <string name="step5_battery_status_ok">ব্যাটারি অপটিমাইজেশন বন্ধ আছে</string>
+    <string name="step5_battery_status_missing">ব্যাটারি অপটিমাইজেশন চালু আছে (No restrictions দিন)</string>
+
+    <string name="intent_fallback_toast">সরাসরি পেজ খোলা যায়নি, App Info খোলা হয়েছে</string>
+    <string name="intent_failed_toast">সেটিংস খোলা যায়নি — ম্যানুয়ালি Settings থেকে খুলুন</string>
+    <string name="onboarding_all_done_cta">ডায়াগনস্টিক্সে যান</string>
+
+    <!-- Diagnostics screen -->
+    <string name="diag_title">ডায়াগনস্টিক্স টুল</string>
+    <string name="diag_overlay_card_title">ফ্লোটিং ক্যাপচার বাটন</string>
+    <string name="diag_overlay_card_desc">চালু করলে স্ক্রিনে একটি ছোট বাটন ভাসবে। ফোল্ডার বা ড্রয়ার খোলা অবস্থায় বাটনে একবার ট্যাপ করলেই বর্তমান স্ক্রিনের নোড ট্রি JSON ফাইলে সেভ হবে। বাটনটি টেনে যেকোনো জায়গায় সরাতে পারবেন।</string>
+    <string name="diag_overlay_need_service">আগে অ্যাক্সেসিবিলিটি সার্ভিস চালু করুন।</string>
+    <string name="diag_overlay_button">ক্যাপচার · %1$s</string>
+    <string name="diag_overlay_saved">সেভ হয়েছে (%1$d)</string>
+    <string name="diag_overlay_failed">ক্যাপচার ব্যর্থ</string>
+
+    <string name="diag_tag_label">পরবর্তী ক্যাপচারের ট্যাগ নির্বাচন করুন</string>
+    <string name="diag_tag_home">হোম (Home)</string>
+    <string name="diag_tag_folder">ফোল্ডার</string>
+    <string name="diag_tag_large_folder">বড় ফোল্ডার</string>
+    <string name="diag_tag_drawer">অ্যাপ ড্রয়ার</string>
+    <string name="diag_tag_app_vault">App Vault</string>
+
+    <string name="diag_checklist_title">যে ৫টি স্ক্রিন ক্যাপচার করবেন</string>
+    <string name="diag_checklist_body">১. সাধারণ হোম স্ক্রিন পেজ (কয়েকটি অ্যাপ ও উইজেটসহ)\n২. একটি সাধারণ ফোল্ডার খোলা অবস্থায়\n৩. একটি বড় ফোল্ডার (Large Folder) থাকা হোম পেজ\n৪. অ্যাপ ড্রয়ার (যদি চালু থাকে)\n৫. App Vault (বাম দিকের সর্বশেষ পেজ)</string>
+
+    <string name="diag_saved_title">সংরক্ষিত ডাম্পসমূহ (%1$d)</string>
+    <string name="diag_clear_all">সব মুছুন</string>
+    <string name="diag_clear_confirm_title">সব ডাম্প মুছে ফেলবেন?</string>
+    <string name="diag_clear_confirm_body">সংরক্ষিত সব JSON ডায়াগনস্টিক ফাইল ফোন থেকে মুছে যাবে।</string>
+    <string name="diag_empty">এখনো কোনো ডাম্প সংরক্ষণ করা হয়নি। উপরে ফ্লোটিং বাটন চালু করে হোম স্ক্রিনে গিয়ে ট্যাপ করুন।</string>
+    <string name="diag_dump_stats">উইন্ডো: %1$d · নোড: %2$d · দৃশ্যমান: %3$d · লেবেল: %4$d · ViewId: %5$d</string>
+    <string name="diag_dump_size">%1$s</string>
+    <string name="diag_detail_title">ডাম্প বিস্তারিত</string>
+    <string name="diag_detail_package">প্যাকেজ: %1$s</string>
+    <string name="diag_detail_screen">স্ক্রিন: %1$d×%2$d · %3$d dpi · স্ট্যাটাস বার: %4$dpx</string>
+    <string name="diag_detail_counts">নোড: %1$d · দৃশ্যমান: %2$d · ক্লিকেবল: %3$d · স্ক্রলেবল: %4$d</string>
+    <string name="diag_detail_labels">দৃশ্যমান লেবেলের নমুনা</string>
+    <string name="diag_detail_view_ids">View ID-এর নমুনা</string>
+    <string name="diag_detail_none">কোনোটিই পাওয়া যায়নি</string>
+    <string name="diag_share_chooser">ডায়াগনস্টিক ডাম্প শেয়ার করুন</string>
+    <string name="diag_path_note">ফাইল অবস্থান: %1$s</string>
 </resources>
