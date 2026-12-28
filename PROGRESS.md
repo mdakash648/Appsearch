@@ -39,21 +39,34 @@ Status: **Completed (installed & launched on `1f1c4caf`; waiting for user to cap
   - Installed & launched on `1f1c4caf` (`pidof com.akash.appkhoji` = running, zero crashes).
 
 ### Real HyperOS 3 (`com.miui.home`) dump findings (Redmi Turbo 3, `1220×2712`, `statusBar=124px`, `navBar=0px`)
-- **Home (`dump_20261228_224144_home.json`, Page 1/14) & Page 2 (`dump_20261228_224250_drawer.json`, Page 2/14):**
+- **All required screens verified** (user does not use App Drawer or App Vault):
+- **Home (`dump_20261228_225022_home.json`, Page 1/14):**
   - Zero truncation (`truncated=0`).
   - `com.miui.home:id/workspace` contains all **14 pages** at once (14 `FrameLayout` children + 1 `SeekBar` page indicator).
   - `SeekBar` exposes `contentDescription="Page X of 14 pages"` and 10 clickable dot `ImageView`s (`"1 screen"`..`"10 screen"`).
   - Every visible app icon is a clickable/long-clickable `TextView` with both `text` and `contentDescription` set to the exact label, plus exact `boundsInScreen`.
   - Exact 4×6 grid: cols `[38..324]`, `[324..610]`, `[610..896]`, `[896..1182]` (286px); rows `[260..570]`, `[570..880]`, `[880..1190]`, `[1190..1500]`, `[1500..1810]`, `[1810..2120]` (310px).
   - Dock (`com.miui.home:id/hotseat_content_screen`): `[12,2305,1208,2615]`, 4 icons.
-  - Collapsed folders: clickable `RelativeLayout` (`desc=<folderName>`) with `icon_container` → `preview_icons_container` (`item1..item9`) and `icon_title_container` → `icon_title`. Found 4 standard 1×1 folders across pages 2, 4, 5, 6 (no large folders).
   - Widgets: `com.miui.home:id/widget_container` (2 widgets on Page 1).
-  - MIUI Cleaner shortcut: `clear_content_body` (`desc="Cleaner"`, dynamic percentage badge `"41%"` in `icon_title`).
+  - MIUI Cleaner shortcut: `clear_content_body` (`desc="Cleaner"`, dynamic percentage text e.g. `"41%"` / `"39%"` in `icon_title`).
   - Off-screen pages expose labels with `isVisibleToUser=false` and clipped/offset bounds (`left > 1220`, `right = 1220`).
-- **Missing / mis-captured dumps:**
-  - Both `*_folder.json` dumps captured file-manager apps (`com.android.fileexplorer`, `com.cxinventor.file.explorer`), not an opened home-screen app folder.
-  - `*_drawer.json` captured Home Page 2 of 14 (no app drawer open).
-  - App Vault is not used by user.
+- **Opened Folder (`dump_20261228_225031_folder.json`):**
+  - Zero truncation (`truncated=0`).
+  - Container IDs: `folder_cling`, `folder_cling_blur_view`, `folder`, `folder_header`, `folder_grid`, `folder_grid_view`, `folder_icon_1x1`.
+  - Folder title: `com.miui.home:id/title` (`TextView`, `[156,626,1064,831]`).
+  - Icons inside: **3-column grid** of clickable/long-clickable `TextView`s (`text` + `contentDescription` + exact `boundsInScreen`, cols `[168..454]`, `[464..750]`, `[760..1046]`, rows `286px` tall).
+  - Note: While folder is open, `workspace` is absent from the active tree — clean state indicator.
+  - Duplicate app labels confirmed inside folder (multi-location support required).
+- **Large Folder (`dump_20261228_225113_large_folder.json`, Page 6/14):**
+  - Zero truncation (`truncated=0`).
+  - Container: clickable `RelativeLayout` (`desc=<folderName>`, bounds `[610,1500,1182,2120]` = 2×2 cells: `572×620px`).
+  - **Every visible mini-icon inside is directly exposed** as a clickable `ImageView` with exact `contentDescription` and exact `boundsInScreen` (`133×133px` each in a 3×3 layout inside the folder!).
+  - Folder title label: `com.miui.home:id/icon_title` at bottom `[610,2043,1182,2120]` — safe target for opening the folder without launching an app.
+  - Duplicate app labels also confirmed on Page 6 (`Daily Deeds` ×2).
+- **App Drawer & App Vault:** User does not enable either (Classic home screen mode).
+
+### Status
+Phase 1 is **COMPLETE** and verified on real hardware. Ready for Phase 2 upon user confirmation.
 
 ### Next Phases
 - Review real dumps from Redmi Turbo 3 (Home, Folder, Large Folder, Drawer, App Vault) before starting Phase 2.
