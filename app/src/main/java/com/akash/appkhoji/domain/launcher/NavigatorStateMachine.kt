@@ -329,16 +329,21 @@ class NavigatorStateMachine(
             }
 
             onProgress(FindProgress.ScrollingFolder(actualFolderName, scrollStep))
+
+            // NEVER inject scroll/swipe gestures into a small non-scrollable folder (prevents accidental icon launches!).
+            if (!LauncherTreeParser.shouldAttemptFolderScroll(folderRoot)) break
+
             val gridBounds = LauncherTreeParser.getOpenFolderGridBounds(folderRoot)
             val scrollable = LauncherTreeParser.findScrollableNodeInFolder(folderRoot)
-            val moved = if (useHorizontalMode) {
+            val hasHorizontalPager = LauncherTreeParser.hasHorizontalFolderPager(folderRoot)
+            val moved = if (useHorizontalMode && hasHorizontalPager) {
                 driver.swipeFolderHorizontalNext(gridBounds)
             } else {
                 driver.scrollFolderDown(gridBounds, scrollable)
             }
             if (!moved) break
 
-            val nextSnap = driver.waitForTreeChange(sig, timeoutMs = 1_100L) ?: break
+            val nextSnap = driver.waitForTreeChange(sig, timeoutMs = 1_000L) ?: break
             if (!nextSnap.isLauncher) {
                 driver.pressHome()
                 driver.waitForLauncher()
@@ -349,10 +354,11 @@ class NavigatorStateMachine(
 
             val nextSig = LauncherTreeParser.folderScrollSignature(nextRoot)
             if (nextSig == sig) {
-                if (scrollStep == 1 && !useHorizontalMode) {
+                // Only attempt horizontal folder paging when a real pager indicator exists!
+                if (scrollStep == 1 && !useHorizontalMode && hasHorizontalPager) {
                     useHorizontalMode = true
                     if (!driver.swipeFolderHorizontalNext(gridBounds)) break
-                    val hSnap = driver.waitForTreeChange(sig, timeoutMs = 950L) ?: break
+                    val hSnap = driver.waitForTreeChange(sig, timeoutMs = 900L) ?: break
                     val hRoot = hSnap.root ?: break
                     if (!LauncherTreeParser.isFolderOpen(hRoot)) return null
                     if (LauncherTreeParser.folderScrollSignature(hRoot) == sig) break
@@ -421,17 +427,56 @@ class NavigatorStateMachine(
         var indicator = LauncherTreeParser.parsePageIndicator(root) ?: return snap
         if (indicator.currentPage == targetPage) return snap
 
-        val dot = indicator.clickableDots[targetPage]
-        if (dot != null) {
+        // Fast HyperOS shortcut for page 1: pressing Home while on the launcher jumps straight there.
+        if (targetPage == 1) {
             val prevSig = LauncherTreeParser.visiblePageSignature(root)
-            if (driver.clickNode(dot) || driver.tapBounds(dot.bounds)) {
-                val updated = driver.waitForTreeChange(prevSig, timeoutMs = 1_200L)
-                if (updated != null && updated.root != null) {
+            if (driver.pressHome()) {
+                val updated = driver.waitForTreeChange(prevSig, timeoutMs = 700L)
+                if (updated?.root != null) {
                     val newInd = LauncherTreeParser.parsePageIndicator(updated.root)
-                    if (newInd?.currentPage == targetPage) return updated
+                    if (newInd?.currentPage == 1) return updated
                     snap = updated
                     root = updated.root
                     indicator = newInd ?: indicator
+                }
+            }
+        }
+
+        // Fast dot jump: exact dot if visible, OR nearest dot in the target direction (e.g. dot 10 for pages 11..14!)
+        val jumpDotEntry = indicator.clickableDots[targetPage]?.let { targetPage to it }
+            ?: if (targetPage > indicator.currentPage) {
+                indicator.clickableDots.entries
+                    .filter { it.key in (indicator.currentPage + 1)..targetPage }
+                    .maxByOrNull { it.key }
+                    ?.toPair()
+            } else {
+                indicator.clickableDots.entries
+                    .filter { it.key in targetPage until indicator.currentPage }
+                    .minByOrNull { it.key }
+                    ?.toPair()
+            }
+
+        if (jumpDotEntry != null) {
+            val (dotPage, dot) = jumpDotEntry
+            val prevSig = LauncherTreeParser.visiblePageSignature(root)
+            val clicked = driver.clickNode(dot) || driver.tapBounds(dot.bounds)
+            if (clicked) {
+                var updated = driver.waitForTreeChange(prevSig, timeoutMs = 800L)
+                if (updated?.root != null) {
+                    var newInd = LauncherTreeParser.parsePageIndicator(updated.root)
+                    if (newInd?.currentPage == indicator.currentPage) {
+                        if (driver.tapBounds(dot.bounds)) {
+                            updated = driver.waitForTreeChange(prevSig, timeoutMs = 800L)
+                            newInd = updated?.root?.let { LauncherTreeParser.parsePageIndicator(it) }
+                        }
+                    }
+                    if (newInd?.currentPage == targetPage) return updated
+                    if (updated?.root != null && newInd != null) {
+                        snap = updated
+                        root = updated.root
+                        indicator = newInd
+                    }
+                    if (dotPage == targetPage && newInd?.currentPage == targetPage) return updated
                 }
             }
         }
@@ -446,7 +491,7 @@ class NavigatorStateMachine(
                 driver.swipePreviousPage()
             }
             if (!moved) break
-            snap = driver.waitForTreeChange(prevSig) ?: break
+            snap = driver.waitForTreeChange(prevSig, timeoutMs = 850L) ?: break
             if (!snap.isLauncher || snap.isAppVault) break
             root = snap.root ?: break
             indicator = LauncherTreeParser.parsePageIndicator(root) ?: break
@@ -459,7 +504,23 @@ class NavigatorStateMachine(
         var snap = driver.currentSnapshot() ?: return null
         var root = snap.root ?: return snap
         var indicator = LauncherTreeParser.parsePageIndicator(root)
+        if (indicator != null && indicator.currentPage == 1) return snap
 
+        // 1. Fast HyperOS shortcut: second Home press jumps straight to page 1.
+        val prevHomeSig = LauncherTreeParser.visiblePageSignature(root)
+        if (driver.pressHome()) {
+            val jumped = driver.waitForTreeChange(prevHomeSig, timeoutMs = 700L)
+            if (jumped?.root != null && LauncherTreeParser.parsePageIndicator(jumped.root)?.currentPage == 1) {
+                return jumped
+            }
+            if (jumped?.root != null) {
+                snap = jumped
+                root = jumped.root
+                indicator = LauncherTreeParser.parsePageIndicator(root)
+            }
+        }
+
+        // 2. Try dot "1 screen" (ACTION_CLICK, then tapBounds fallback).
         val dot1 = indicator?.clickableDots?.get(1)
         if (indicator != null && indicator.currentPage > 1 && dot1 != null) {
             val prevSig = LauncherTreeParser.visiblePageSignature(root)

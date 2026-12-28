@@ -383,7 +383,7 @@ class AppKhojiAccessibilityService : AccessibilityService() {
             _isScanning.value = false
             if (!review.cancelled && review.found.any { !it.skippedDueToManual }) {
                 // Auto-save scanned map immediately so subsequent "Where?" jumps directly to the mapped page/folder!
-                runCatching { container.appRepository.applyScanReview(review) }
+                val _ = runCatching { container.appRepository.applyScanReview(review) }
             }
             _lastScanReview.value = review
             statusOverlay?.hide()

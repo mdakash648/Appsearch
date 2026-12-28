@@ -204,16 +204,20 @@ class AutoScannerStateMachine(
 
             onProgress(ScanProgress.ScanningFolder(folderName, page, foundBaseCount + collected.size, scrollStep))
 
+            // NEVER inject scroll/swipe gestures into a small non-scrollable folder (prevents accidental icon launches!).
+            if (!LauncherTreeParser.shouldAttemptFolderScroll(curRoot)) break
+
             val gridBounds = LauncherTreeParser.getOpenFolderGridBounds(curRoot)
             val scrollable = LauncherTreeParser.findScrollableNodeInFolder(curRoot)
-            val moved = if (useHorizontalMode) {
+            val hasHorizontalPager = LauncherTreeParser.hasHorizontalFolderPager(curRoot)
+            val moved = if (useHorizontalMode && hasHorizontalPager) {
                 driver.swipeFolderHorizontalNext(gridBounds)
             } else {
                 driver.scrollFolderDown(gridBounds, scrollable)
             }
             if (!moved) break
 
-            val nextSnap = driver.waitForTreeChange(sig, timeoutMs = 1_100L) ?: break
+            val nextSnap = driver.waitForTreeChange(sig, timeoutMs = 1_000L) ?: break
             if (!nextSnap.isLauncher) {
                 // Unexpected launch during scroll gesture — bounce home and stop this folder.
                 driver.pressHome()
@@ -225,11 +229,11 @@ class AutoScannerStateMachine(
 
             val nextSig = LauncherTreeParser.folderScrollSignature(nextRoot)
             if (nextSig == sig) {
-                if (scrollStep == 1 && !useHorizontalMode) {
-                    // Try horizontal folder paging once before concluding single-page folder.
+                // Only attempt horizontal folder paging when a real pager indicator exists!
+                if (scrollStep == 1 && !useHorizontalMode && hasHorizontalPager) {
                     useHorizontalMode = true
                     if (!driver.swipeFolderHorizontalNext(gridBounds)) break
-                    val hSnap = driver.waitForTreeChange(sig, timeoutMs = 950L) ?: break
+                    val hSnap = driver.waitForTreeChange(sig, timeoutMs = 900L) ?: break
                     val hRoot = hSnap.root ?: break
                     if (!LauncherTreeParser.isFolderOpen(hRoot)) break
                     if (LauncherTreeParser.folderScrollSignature(hRoot) == sig) break
@@ -370,15 +374,40 @@ class AutoScannerStateMachine(
 
     private suspend fun goToFirstPage(initial: LauncherSnapshot?): LauncherSnapshot? {
         var snap = initial ?: driver.currentSnapshot() ?: return null
-        val root = snap.root ?: return snap
-        val indicator = LauncherTreeParser.parsePageIndicator(root)
+        var root = snap.root ?: return snap
+        var indicator = LauncherTreeParser.parsePageIndicator(root)
+        if (indicator != null && indicator.currentPage == 1) return snap
+
+        // 1. Fast HyperOS shortcut: pressing Home a second time while already on the launcher
+        //    jumps straight to default page 1 in ~0.1s with zero swiping!
+        val prevHomeSig = LauncherTreeParser.visiblePageSignature(root)
+        if (driver.pressHome()) {
+            val jumped = driver.waitForTreeChange(prevHomeSig, timeoutMs = 700L)
+            if (jumped?.root != null && LauncherTreeParser.parsePageIndicator(jumped.root)?.currentPage == 1) {
+                return jumped
+            }
+            if (jumped?.root != null) {
+                snap = jumped
+                root = jumped.root
+                indicator = LauncherTreeParser.parsePageIndicator(root)
+            }
+        }
+
+        // 2. Try dot "1 screen" (both ACTION_CLICK and real tapBounds gesture).
         val dot1 = indicator?.clickableDots?.get(1)
         if (indicator != null && indicator.currentPage > 1 && dot1 != null) {
             val prevSig = LauncherTreeParser.visiblePageSignature(root)
-            if (driver.clickNode(dot1) || driver.tapBounds(dot1.bounds)) {
-                val jumped = driver.waitForTreeChange(prevSig, timeoutMs = 1_200L)
+            val acted = driver.clickNode(dot1) || driver.tapBounds(dot1.bounds)
+            if (acted) {
+                var jumped = driver.waitForTreeChange(prevSig, timeoutMs = 800L)
                 if (jumped?.root != null && LauncherTreeParser.parsePageIndicator(jumped.root)?.currentPage == 1) {
                     return jumped
+                }
+                if (driver.tapBounds(dot1.bounds)) {
+                    jumped = driver.waitForTreeChange(prevSig, timeoutMs = 800L)
+                    if (jumped?.root != null && LauncherTreeParser.parsePageIndicator(jumped.root)?.currentPage == 1) {
+                        return jumped
+                    }
                 }
             }
         }
@@ -390,10 +419,10 @@ class AutoScannerStateMachine(
             if (curInd != null && curInd.currentPage <= 1) break
             val prevSig = LauncherTreeParser.visiblePageSignature(curRoot)
             if (!driver.swipePreviousPage()) break
-            val next = driver.waitForTreeChange(prevSig, timeoutMs = 1_100L) ?: break
+            val next = driver.waitForTreeChange(prevSig, timeoutMs = 850L) ?: break
             if (!next.isLauncher || next.isAppVault) {
                 driver.swipeNextPage()
-                return driver.waitForLauncher(timeoutMs = 1_000L)
+                return driver.waitForLauncher(timeoutMs = 800L)
             }
             val nextRoot = next.root ?: break
             if (LauncherTreeParser.visiblePageSignature(nextRoot) == prevSig) break

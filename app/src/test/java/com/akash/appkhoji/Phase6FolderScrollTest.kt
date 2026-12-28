@@ -168,6 +168,7 @@ class Phase6FolderScrollTest {
             folderPage = 1,
             verticalViewports = listOf(horizontalPages[0]), // vertical scroll won't move
             horizontalPages = horizontalPages,
+            hasHorizontalPager = true,
         )
 
         val review = AutoScannerStateMachine(
@@ -182,11 +183,80 @@ class Phase6FolderScrollTest {
         assertTrue(review.found.any { it.app.label == "HGame2" && it.location.folderPage == 2 })
     }
 
+    @Test
+    fun smallSevenIconSystemAppFolderNeverTriggersScrollOrHorizontalSwipe() = runTest {
+        val sevenApps = listOf("GetApps", "Downloads", "Services", "Lark Player", "Play Games", "Passwords", "Weather")
+        val driver = ScrollingFolderDriver(
+            totalPages = 1,
+            folderPage = 1,
+            verticalViewports = listOf(sevenApps.mapIndexed { i, n -> n to (900 + (i / 3) * 320) }),
+            isFolderScrollable = false,
+            hasHorizontalPager = false,
+        )
+        val apps = sevenApps.mapIndexed { i, n -> InstalledAppEntity("sys$i", "M", 0L, n) }
+
+        val review = AutoScannerStateMachine(
+            driver = driver,
+            installedApps = apps,
+            existingLocations = emptyList(),
+            gridRows = 6,
+            gridColumns = 4,
+        ).scan()
+
+        assertEquals(7, review.found.size)
+        assertEquals(0, driver.folderScrollCalls)
+        assertEquals(0, driver.folderHorizontalSwipes)
+    }
+
+    @Test
+    fun navigatorJumpsToDot10ThenSwipesOnlyRemainingPagesForPage13() = runTest {
+        val driver = ScrollingFolderDriver(
+            totalPages = 14,
+            folderPage = 13,
+            maxVisibleDot = 10,
+            verticalViewports = listOf(listOf("TargetGame" to 900)),
+            isFolderScrollable = false,
+        )
+        val saved = AppLocationEntity(
+            packageName = "tg",
+            activity = "M",
+            area = LocationArea.HOME,
+            page = 13,
+            row = 1,
+            column = 1,
+            folderName = "Games",
+            folderPage = 1,
+            source = LocationSource.SCAN,
+            updatedAt = 1L,
+            confirmed = true,
+        )
+
+        val outcome = NavigatorStateMachine(driver).find(
+            FindRequest(
+                packageName = "tg",
+                activity = "M",
+                userSerial = 0L,
+                appLabel = "TargetGame",
+                savedLocations = listOf(saved),
+                gridRows = 6,
+                gridColumns = 4,
+                drawerEnabled = false,
+            ),
+        )
+
+        assertTrue(outcome is FindOutcome.Found)
+        assertEquals(listOf(10), driver.clickedDots)
+        assertEquals(3, driver.nextPageSwipes) // 10 -> 11 -> 12 -> 13 (only 3 swipes instead of 12!)
+    }
+
     private inner class ScrollingFolderDriver(
         private val totalPages: Int,
         private val folderPage: Int,
         private val verticalViewports: List<List<Pair<String, Int>>>,
         private val horizontalPages: List<List<Pair<String, Int>>>? = null,
+        private val isFolderScrollable: Boolean = true,
+        private val hasHorizontalPager: Boolean = false,
+        private val maxVisibleDot: Int = totalPages,
     ) : LauncherDriver {
         override val screenWidth = 1220
         override val screenHeight = 2712
@@ -199,6 +269,8 @@ class Phase6FolderScrollTest {
 
         val clickedDots = mutableListOf<Int>()
         var nextPageSwipes = 0
+        var folderScrollCalls = 0
+        var folderHorizontalSwipes = 0
 
         override suspend fun pressHome(): Boolean {
             folderOpen = false
@@ -237,6 +309,7 @@ class Phase6FolderScrollTest {
         }
 
         override suspend fun scrollFolderDown(folderGridBounds: ScreenRect?, scrollableNode: LauncherNode?): Boolean {
+            folderScrollCalls++
             if (!folderOpen) return false
             if (horizontalPages != null) return true // simulate gesture accepted but no movement
             if (vIdx < verticalViewports.lastIndex) {
@@ -247,6 +320,7 @@ class Phase6FolderScrollTest {
         }
 
         override suspend fun swipeFolderHorizontalNext(folderGridBounds: ScreenRect?): Boolean {
+            folderHorizontalSwipes++
             if (!folderOpen) return false
             val hp = horizontalPages ?: return false
             if (hIdx < hp.lastIndex) {
@@ -299,7 +373,7 @@ class Phase6FolderScrollTest {
                                     viewId = LauncherTreeParser.FOLDER_GRID_ID,
                                     bounds = gridBounds,
                                     isVisibleToUser = true,
-                                    isScrollable = true,
+                                    isScrollable = isFolderScrollable,
                                     children = items.mapIndexed { idx, (label, topY) ->
                                         val col = idx % 3
                                         val left = 168 + col * 296
@@ -314,14 +388,25 @@ class Phase6FolderScrollTest {
                                         )
                                     },
                                 ),
-                            ),
+                            ) + if (hasHorizontalPager) {
+                                listOf(
+                                    LauncherNode(
+                                        id = 904,
+                                        className = "android.widget.SeekBar",
+                                        contentDescription = "Page ${hIdx + 1} of ${horizontalPages?.size ?: 1}",
+                                        isVisibleToUser = true,
+                                    ),
+                                )
+                            } else {
+                                emptyList()
+                            },
                         ),
                     ),
                 )
                 return LauncherSnapshot(AppInfoConstants.MIUI_HOME_PACKAGE, root)
             }
 
-            val dots = (1..totalPages).map { p ->
+            val dots = (1..maxVisibleDot.coerceAtMost(totalPages)).map { p ->
                 LauncherNode(
                     id = 500 + p,
                     className = "android.widget.ImageView",

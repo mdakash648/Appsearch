@@ -128,36 +128,37 @@ class AccessibilityLauncherDriver(
 
     override suspend fun scrollFolderDown(folderGridBounds: ScreenRect?, scrollableNode: LauncherNode?): Boolean {
         if (isCancelled) return false
+
+        // 1. Prefer Accessibility ACTION_SCROLL_FORWARD first: ZERO touch injection,
+        //    so it is 100% impossible to accidentally tap or launch an app inside the folder!
+        if (scrollableNode != null) {
+            val info = nodeCache[scrollableNode.id]
+            if (info != null) {
+                val scrolled = runCatching { info.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
+                    .getOrDefault(false)
+                if (scrolled) return true
+            }
+        }
+
+        // 2. Fallback: vertical drag ONLY when called on a genuinely full/scrollable folder.
         val (w, h) = realScreenSize()
-        // Swipe strictly INSIDE the folder grid so we never tap the outside backdrop (which closes the folder).
-        val (cx, startY, endY) = if (folderGridBounds != null && !folderGridBounds.isEmpty && folderGridBounds.height > 200) {
+        val (cx, startY, endY) = if (folderGridBounds != null && !folderGridBounds.isEmpty && folderGridBounds.height > 250) {
             Triple(
                 folderGridBounds.centerX.toFloat(),
-                folderGridBounds.bottom - folderGridBounds.height * 0.16f,
+                folderGridBounds.bottom - folderGridBounds.height * 0.14f,
                 folderGridBounds.top + folderGridBounds.height * 0.18f,
             )
         } else {
             Triple(w * 0.50f, h * 0.66f, h * 0.34f)
         }
-        val duration = swipeDurationMs.coerceIn(260L, 460L)
-        val swiped = dispatchSwipe(
+        val duration = swipeDurationMs.coerceIn(220L, 380L)
+        return dispatchSwipe(
             startX = cx,
             startY = startY,
             endX = cx,
             endY = endY,
             durationMs = duration,
         )
-        if (swiped) return true
-
-        // Fallback: Accessibility ACTION_SCROLL_FORWARD when gesture fails.
-        if (scrollableNode != null) {
-            val info = nodeCache[scrollableNode.id]
-            if (info != null) {
-                return runCatching { info.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
-                    .getOrDefault(false)
-            }
-        }
-        return false
     }
 
     override suspend fun swipeFolderHorizontalNext(folderGridBounds: ScreenRect?): Boolean {
@@ -200,11 +201,12 @@ class AccessibilityLauncherDriver(
     }
 
     override suspend fun waitForTreeChange(previousSignature: String, timeoutMs: Long): LauncherSnapshot? {
+        val prevPageToken = previousSignature.substringBefore('|')
         return withTimeoutOrNull(timeoutMs) {
             var settled: LauncherSnapshot? = null
             var changed = false
             while (!isCancelled) {
-                withTimeoutOrNull(180L) { uiChangeEvents.first() }
+                withTimeoutOrNull(90L) { uiChangeEvents.first() }
                 val snap = currentSnapshot() ?: continue
                 if (!snap.isLauncher || snap.isAppVault) {
                     return@withTimeoutOrNull snap
@@ -212,13 +214,18 @@ class AccessibilityLauncherDriver(
                 val root = snap.root ?: continue
                 val sig = LauncherTreeParser.visiblePageSignature(root)
                 if (sig != previousSignature) {
+                    // Fast path: if the page number in SeekBar changed cleanly, return quickly!
+                    val newPageToken = sig.substringBefore('|')
+                    if (newPageToken.startsWith("p=") && prevPageToken.startsWith("p=") && newPageToken != prevPageToken) {
+                        withTimeoutOrNull(110L) { uiChangeEvents.first() }
+                        return@withTimeoutOrNull currentSnapshot() ?: snap
+                    }
                     if (changed) {
                         return@withTimeoutOrNull snap
                     }
                     changed = true
                     settled = snap
-                    // Wait for one short quiet window so page-scroll animation settles.
-                    val extra = withTimeoutOrNull(220L) { uiChangeEvents.first() }
+                    val extra = withTimeoutOrNull(120L) { uiChangeEvents.first() }
                     if (extra == null) {
                         return@withTimeoutOrNull currentSnapshot() ?: settled
                     }

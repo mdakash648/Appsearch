@@ -157,6 +157,43 @@ object LauncherTreeParser {
         return findFirst(folder) { it.isScrollable && it.viewId != WORKSPACE_ID }
     }
 
+    fun countVisibleFolderIcons(root: LauncherNode): Int {
+        val grid = findFirstById(root, FOLDER_GRID_ID) ?: return 0
+        var count = 0
+        walk(grid) { node ->
+            if (node.isVisibleToUser &&
+                !node.bounds.isEmpty &&
+                node.isClickable &&
+                node.className?.endsWith("TextView") == true &&
+                !node.bestLabel.isNullOrBlank()
+            ) {
+                count++
+            }
+        }
+        return count
+    }
+
+    /**
+     * Prevents accidental taps/launches on small non-scrollable folders (like a 7-icon "System App" folder).
+     * Scroll is only attempted when the folder actually exposes a scrollable container OR when the viewport
+     * is full (>= 12 icons in a 3-column HyperOS folder grid).
+     */
+    fun shouldAttemptFolderScroll(root: LauncherNode): Boolean {
+        if (findScrollableNodeInFolder(root) != null) return true
+        return countVisibleFolderIcons(root) >= 12
+    }
+
+    /**
+     * Returns true only when an open folder genuinely has a horizontal page indicator (e.g. SeekBar).
+     * Never guess-swipe horizontally across app icons without this signal.
+     */
+    fun hasHorizontalFolderPager(root: LauncherNode): Boolean {
+        val folder = findFirstById(root, FOLDER_ID) ?: return false
+        return findFirst(folder) { node ->
+            node.className?.endsWith("SeekBar") == true && node.isVisibleToUser
+        } != null
+    }
+
     /**
      * Searches ONLY visible nodes in the currently open folder, visible workspace page,
      * visible large-folder mini icons, and visible dock for the target app label.
