@@ -7,7 +7,7 @@ import com.akash.appkhoji.domain.model.AppInfoConstants
 
 /**
  * Abstraction over AccessibilityService interactions so NavigatorStateMachine
- * is 100% unit-testable with fake launcher node trees.
+ * and AutoScannerStateMachine are 100% unit-testable with fake launcher node trees.
  */
 interface LauncherDriver {
     val screenWidth: Int
@@ -20,6 +20,8 @@ interface LauncherDriver {
     suspend fun currentSnapshot(): LauncherSnapshot?
     suspend fun swipeNextPage(): Boolean
     suspend fun swipePreviousPage(): Boolean
+    suspend fun scrollFolderDown(folderGridBounds: ScreenRect?, scrollableNode: LauncherNode? = null): Boolean = false
+    suspend fun swipeFolderHorizontalNext(folderGridBounds: ScreenRect?): Boolean = false
     suspend fun tapBounds(bounds: ScreenRect): Boolean
     suspend fun clickNode(node: LauncherNode): Boolean
     suspend fun waitForTreeChange(previousSignature: String, timeoutMs: Long = 1_200L): LauncherSnapshot?
@@ -48,6 +50,7 @@ sealed interface FindProgress {
     data object GoingHome : FindProgress
     data class CheckingPage(val current: Int, val total: Int?) : FindProgress
     data class OpeningFolder(val folderName: String) : FindProgress
+    data class ScrollingFolder(val folderName: String, val step: Int) : FindProgress
 }
 
 sealed interface FindOutcome {
@@ -69,10 +72,16 @@ sealed interface FindOutcome {
  *
  * Strategy:
  * 1. GLOBAL_ACTION_HOME -> wait for launcher window.
- * 2. If a saved location exists, jump straight to its page (and open folder if needed) and verify.
- * 3. Otherwise (or if moved), peek off-screen `workspace` children on HyperOS 3 for a 0-swipe jump.
- * 4. If still not found, sweep pages from 1..N (dock + page + large folder mini-icons + opening collapsed folders).
- * 5. If launcher exposes no usable nodes, fall back to saved grid cell labeled "approximate".
+ * 2. If a SAVED location exists (from Auto Scan / JSON / MANUAL):
+ *    - Jump DIRECTLY to that exact page (dot click or straight swipe).
+ *    - If inside a folder, check Large Folder mini-icon first, else open that folder
+ *      and scroll down step-by-step (with horizontal fallback) until found!
+ *    - Do NOT waste time sweeping all 14 pages & every other folder when already mapped!
+ *    - If not found at the saved spot, try a 0-swipe HyperOS 3 workspace peek in case it moved
+ *      to another home page; otherwise return NotFound with "Open" and "Rescan".
+ * 3. If NO saved location exists yet (or user taps Rescan):
+ *    - Check visible page/dock -> HyperOS 3 workspace peek -> full page & folder sweep
+ *      (scrolling inside every folder until the bottom is reached).
  */
 class NavigatorStateMachine(
     private val driver: LauncherDriver,
@@ -100,24 +109,41 @@ class NavigatorStateMachine(
             return fallbackApproximate(request) ?: FindOutcome.NotFound(request.appLabel)
         }
 
-        // 1. Check immediately visible page & dock first (0 swipes!)
+        // Fast path: if app is already visible right here on the home screen/dock (0 swipes!)
         checkVisibleAndReturn(request, root0)?.let { return it }
 
-        // 2. Try saved locations (if any) before full scan
         val savedHome = request.savedLocations.firstOrNull { it.area != LocationArea.DRAWER }
+
+        // 1. DIRECT JUMP when already mapped in Room DB (no full-launcher sweep!)
         if (savedHome != null && savedHome.page >= 1) {
             val jumped = navigateToPage(savedHome.page)
             if (driver.isCancelled) return FindOutcome.Cancelled("user")
             val jumpedRoot = jumped?.root
             if (jumpedRoot != null) {
+                // Directly visible on the saved page / dock / large folder mini-icon
                 checkVisibleAndReturn(request, jumpedRoot)?.let { return it }
+
+                // Open the saved folder and scroll through all of its rows/pages
                 if (!savedHome.folderName.isNullOrBlank()) {
                     checkFolderByName(request, jumpedRoot, savedHome.folderName, savedHome.page)?.let { return it }
                 }
             }
+
+            // Still not at the saved spot — try a quick 0-swipe HyperOS workspace peek (in case moved to home page)
+            val peekRoot = driver.currentSnapshot()?.root ?: jumpedRoot ?: root0
+            val peekPages = LauncherTreeParser.peekPagesContainingLabel(peekRoot, request.appLabel)
+            for (page in peekPages) {
+                if (driver.isCancelled) return FindOutcome.Cancelled("user")
+                val pSnap = navigateToPage(page) ?: continue
+                val pRoot = pSnap.root ?: continue
+                checkVisibleAndReturn(request, pRoot)?.let { return it }
+            }
+
+            // Do NOT run a slow 14-page sweep for already-mapped apps — offer fast Open/Rescan.
+            return FindOutcome.NotFound(request.appLabel)
         }
 
-        // 3. Fast HyperOS 3 optimization: peek all workspace pages in the tree for an instant jump!
+        // 2. Unmapped app (or explicit Rescan): fast workspace peek first
         val latestSnap = driver.currentSnapshot() ?: snapshot
         val latestRoot = latestSnap.root ?: root0
         val peekPages = LauncherTreeParser.peekPagesContainingLabel(latestRoot, request.appLabel)
@@ -128,7 +154,7 @@ class NavigatorStateMachine(
             checkVisibleAndReturn(request, jRoot)?.let { return it }
         }
 
-        // 4. Full sweep: go to page 1, check each page + open every collapsed/large folder!
+        // 3. Full sweep: go to page 1, check each page + open & scroll EVERY collapsed/large folder!
         val firstPageSnap = goToFirstPage()
         if (driver.isCancelled) return FindOutcome.Cancelled("user")
 
@@ -151,10 +177,8 @@ class NavigatorStateMachine(
             if (sig in visitedSignatures && pageNum > 1) break
             visitedSignatures.add(sig)
 
-            // Check visible icons, dock & large folder mini-icons on this page
             checkVisibleAndReturn(request, curRoot)?.let { return it }
 
-            // Check inside collapsed and large folders on this page
             val folders = LauncherTreeParser.listVisibleFolders(curRoot, driver.screenWidth)
             for (folder in folders) {
                 if (driver.isCancelled) return FindOutcome.Cancelled("user")
@@ -172,9 +196,7 @@ class NavigatorStateMachine(
             pageNum++
         }
 
-        // 5. Fallback to saved approximate grid cell if available
         fallbackApproximate(request)?.let { return it }
-
         return FindOutcome.NotFound(request.appLabel)
     }
 
@@ -210,7 +232,8 @@ class NavigatorStateMachine(
                 saved.page == location.page &&
                 saved.row == location.row &&
                 saved.column == location.column &&
-                saved.folderName == location.folderName
+                saved.folderName == location.folderName &&
+                saved.folderPage == location.folderPage
         }
         return FindOutcome.Found(
             location = location,
@@ -227,10 +250,22 @@ class NavigatorStateMachine(
         folderName: String,
         page: Int,
     ): FindOutcome.Found? {
-        val folder = LauncherTreeParser.listVisibleFolders(root, driver.screenWidth)
-            .firstOrNull { LabelNormalizer.isSameLabel(it.name, folderName) }
+        val folders = LauncherTreeParser.listVisibleFolders(root, driver.screenWidth)
+        val folder = folders.firstOrNull { LabelNormalizer.isSameLabel(it.name, folderName) }
+            // Fallback: if multiple folders share a generic name like "Folder", check each on that saved page!
             ?: return null
-        return openFolderAndSearch(request, folder, page, root)
+        openFolderAndSearch(request, folder, page, root)?.let { return it }
+
+        // If another folder on the SAME saved page shares the exact same name (common on Xiaomi: "Folder" ×2), check it too.
+        val sameNameOthers = folders.filter {
+            it !== folder && LabelNormalizer.isSameLabel(it.name, folderName)
+        }
+        for (other in sameNameOthers) {
+            if (driver.isCancelled) return null
+            val latestRoot = driver.currentSnapshot()?.root ?: root
+            openFolderAndSearch(request, other, page, latestRoot)?.let { return it }
+        }
+        return null
     }
 
     private suspend fun openFolderAndSearch(
@@ -253,39 +288,131 @@ class NavigatorStateMachine(
             return null
         }
 
-        val folderRoot = afterSnap.root ?: return null
+        var folderRoot = afterSnap.root ?: return null
         if (!LauncherTreeParser.isFolderOpen(folderRoot)) return null
 
-        val match = LauncherTreeParser.findVisibleMatch(folderRoot, request.appLabel)
-        if (match != null) {
-            val gridBounds = LauncherTreeParser.getOpenFolderGridBounds(folderRoot) ?: match.bounds
-            val cell = GridMath.folderBoundsToCell(match.bounds, gridBounds, columns = 3)
-            val location = AppLocationEntity(
-                packageName = request.packageName,
-                activity = request.activity,
-                userSerial = request.userSerial,
-                area = LocationArea.HOME,
-                page = page,
-                row = cell.row,
-                column = cell.column,
-                folderName = LauncherTreeParser.getOpenFolderName(folderRoot) ?: folder.name,
-                folderPage = 1,
-                source = LocationSource.SCAN,
-                updatedAt = System.currentTimeMillis(),
-                confirmed = true,
-            )
-            return FindOutcome.Found(
-                location = location,
-                highlightBounds = match.bounds,
-                isApproximate = false,
-                locationUpdated = true,
-            )
+        val actualFolderName = LauncherTreeParser.getOpenFolderName(folderRoot) ?: folder.name
+        val visitedSigs = mutableSetOf<String>()
+        var scrollStep = 1
+        var useHorizontalMode = false
+
+        while (!driver.isCancelled && scrollStep <= MAX_FOLDER_SCROLLS) {
+            if (!LauncherTreeParser.isFolderOpen(folderRoot)) return null
+            val sig = LauncherTreeParser.folderScrollSignature(folderRoot)
+            if (sig in visitedSigs && scrollStep > 1) break
+            visitedSigs.add(sig)
+
+            val match = LauncherTreeParser.findVisibleMatch(folderRoot, request.appLabel)
+            if (match != null) {
+                val gridBounds = LauncherTreeParser.getOpenFolderGridBounds(folderRoot)
+                // If icon is clipped at the very bottom edge, scroll one more step so it's cleanly centered.
+                if (!LauncherTreeParser.isIconComfortablyVisible(match.bounds, gridBounds) &&
+                    scrollStep < MAX_FOLDER_SCROLLS
+                ) {
+                    val nudged = if (useHorizontalMode) {
+                        driver.swipeFolderHorizontalNext(gridBounds)
+                    } else {
+                        driver.scrollFolderDown(gridBounds, LauncherTreeParser.findScrollableNodeInFolder(folderRoot))
+                    }
+                    if (nudged) {
+                        val nudgedSnap = driver.waitForTreeChange(sig, timeoutMs = 950L)
+                        val nudgedRoot = nudgedSnap?.root
+                        if (nudgedRoot != null && LauncherTreeParser.isFolderOpen(nudgedRoot)) {
+                            val nudgedMatch = LauncherTreeParser.findVisibleMatch(nudgedRoot, request.appLabel)
+                            if (nudgedMatch != null) {
+                                return buildFolderFound(request, nudgedRoot, nudgedMatch, page, actualFolderName, scrollStep + 1)
+                            }
+                        }
+                    }
+                }
+                return buildFolderFound(request, folderRoot, match, page, actualFolderName, scrollStep)
+            }
+
+            onProgress(FindProgress.ScrollingFolder(actualFolderName, scrollStep))
+            val gridBounds = LauncherTreeParser.getOpenFolderGridBounds(folderRoot)
+            val scrollable = LauncherTreeParser.findScrollableNodeInFolder(folderRoot)
+            val moved = if (useHorizontalMode) {
+                driver.swipeFolderHorizontalNext(gridBounds)
+            } else {
+                driver.scrollFolderDown(gridBounds, scrollable)
+            }
+            if (!moved) break
+
+            val nextSnap = driver.waitForTreeChange(sig, timeoutMs = 1_100L) ?: break
+            if (!nextSnap.isLauncher) {
+                driver.pressHome()
+                driver.waitForLauncher()
+                return null
+            }
+            val nextRoot = nextSnap.root ?: break
+            if (!LauncherTreeParser.isFolderOpen(nextRoot)) return null
+
+            val nextSig = LauncherTreeParser.folderScrollSignature(nextRoot)
+            if (nextSig == sig) {
+                if (scrollStep == 1 && !useHorizontalMode) {
+                    useHorizontalMode = true
+                    if (!driver.swipeFolderHorizontalNext(gridBounds)) break
+                    val hSnap = driver.waitForTreeChange(sig, timeoutMs = 950L) ?: break
+                    val hRoot = hSnap.root ?: break
+                    if (!LauncherTreeParser.isFolderOpen(hRoot)) return null
+                    if (LauncherTreeParser.folderScrollSignature(hRoot) == sig) break
+                    folderRoot = hRoot
+                    scrollStep++
+                    continue
+                }
+                break
+            }
+
+            folderRoot = nextRoot
+            scrollStep++
         }
 
         // Not inside this folder — close it and resume cleanly.
-        driver.pressBack()
-        driver.waitForTreeChange(LauncherTreeParser.visiblePageSignature(folderRoot), timeoutMs = 900L)
+        if (LauncherTreeParser.isFolderOpen(folderRoot)) {
+            driver.pressBack()
+            driver.waitForTreeChange(LauncherTreeParser.visiblePageSignature(folderRoot), timeoutMs = 900L)
+        }
         return null
+    }
+
+    private fun buildFolderFound(
+        request: FindRequest,
+        folderRoot: LauncherNode,
+        match: FoundNodeMatch,
+        page: Int,
+        folderName: String,
+        scrollStep: Int,
+    ): FindOutcome.Found {
+        val gridBounds = LauncherTreeParser.getOpenFolderGridBounds(folderRoot) ?: match.bounds
+        val cell = GridMath.folderBoundsToCell(match.bounds, gridBounds, columns = 3)
+        val location = AppLocationEntity(
+            packageName = request.packageName,
+            activity = request.activity,
+            userSerial = request.userSerial,
+            area = LocationArea.HOME,
+            page = page,
+            row = cell.row,
+            column = cell.column,
+            folderName = folderName,
+            folderPage = scrollStep,
+            source = LocationSource.SCAN,
+            updatedAt = System.currentTimeMillis(),
+            confirmed = true,
+        )
+        val alreadySavedIdentically = request.savedLocations.any { saved ->
+            saved.area == location.area &&
+                saved.page == location.page &&
+                saved.row == location.row &&
+                saved.column == location.column &&
+                saved.folderName == location.folderName &&
+                saved.folderPage == location.folderPage
+        }
+        return FindOutcome.Found(
+            location = location,
+            highlightBounds = match.bounds,
+            isApproximate = false,
+            locationUpdated = !alreadySavedIdentically,
+        )
     }
 
     private suspend fun navigateToPage(targetPage: Int): LauncherSnapshot? {
@@ -294,7 +421,6 @@ class NavigatorStateMachine(
         var indicator = LauncherTreeParser.parsePageIndicator(root) ?: return snap
         if (indicator.currentPage == targetPage) return snap
 
-        // Fast jump via clickable page dot when available (`"1 screen"`..`"10 screen"`)
         val dot = indicator.clickableDots[targetPage]
         if (dot != null) {
             val prevSig = LauncherTreeParser.visiblePageSignature(root)
@@ -310,7 +436,6 @@ class NavigatorStateMachine(
             }
         }
 
-        // Step page by page with swipes
         var safety = 0
         while (indicator.currentPage != targetPage && safety < 20 && !driver.isCancelled) {
             val prevSig = LauncherTreeParser.visiblePageSignature(root)
@@ -335,7 +460,6 @@ class NavigatorStateMachine(
         var root = snap.root ?: return snap
         var indicator = LauncherTreeParser.parsePageIndicator(root)
 
-        // Instant dot click to page 1 if available!
         val dot1 = indicator?.clickableDots?.get(1)
         if (indicator != null && indicator.currentPage > 1 && dot1 != null) {
             val prevSig = LauncherTreeParser.visiblePageSignature(root)
@@ -351,7 +475,6 @@ class NavigatorStateMachine(
             }
         }
 
-        // Swipe left until page 1, App Vault, package change, or no change
         var safety = 0
         while (!driver.isCancelled && safety < 20) {
             if (indicator != null && indicator.currentPage <= 1) break
@@ -359,7 +482,6 @@ class NavigatorStateMachine(
             if (!driver.swipePreviousPage()) break
             val next = driver.waitForTreeChange(prevSig, timeoutMs = 1_100L) ?: break
             if (!next.isLauncher || next.isAppVault) {
-                // Stepped off into App Vault or another package — step back right!
                 driver.swipeNextPage()
                 return driver.waitForLauncher(timeoutMs = 1_000L)
             }
@@ -391,5 +513,9 @@ class NavigatorStateMachine(
             isApproximate = true,
             locationUpdated = false,
         )
+    }
+
+    companion object {
+        private const val MAX_FOLDER_SCROLLS = 16
     }
 }

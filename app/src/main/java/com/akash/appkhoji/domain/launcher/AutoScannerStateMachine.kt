@@ -7,6 +7,7 @@ import com.akash.appkhoji.data.db.LocationSource
 
 /**
  * Walks all home pages, dock, collapsed folders, and large folders on Xiaomi launchers.
+ * Scrolls inside every opened folder (vertical first, horizontal fallback) until the end is reached.
  * Records visible icon labels and grid coordinates without ever launching apps or touching widgets.
  */
 class AutoScannerStateMachine(
@@ -89,7 +90,7 @@ class AutoScannerStateMachine(
             // 2. Scan visible regular icons on this page (skipping widgets!)
             collectHomeIcons(root, currentPage).forEach(::addRaw)
 
-            // 3. Scan folders on this page (large folder mini-icons + open every folder safely!)
+            // 3. Scan folders on this page (large folder mini-icons + open & scroll every folder!)
             val folders = LauncherTreeParser.listVisibleFolders(root, driver.screenWidth)
             for (folder in folders) {
                 if (driver.isCancelled) {
@@ -101,8 +102,8 @@ class AutoScannerStateMachine(
                     folder.containerNode.bounds,
                     GridMath.defaultHomeMetrics(driver.screenWidth, driver.screenHeight, gridRows, gridColumns),
                 )
-                folder.miniIcons.forEachIndexed { idx, mini ->
-                    val label = mini.bestLabel ?: return@forEachIndexed
+                folder.miniIcons.forEach { mini ->
+                    val label = mini.bestLabel ?: return@forEach
                     addRaw(
                         RawScannedEntry(
                             label = label,
@@ -117,8 +118,8 @@ class AutoScannerStateMachine(
                     )
                 }
 
-                // Tap safe bounds (title strip for large folders) to inspect full folder contents.
-                onProgress(ScanProgress.ScanningFolder(folder.name, currentPage, rawEntries.size))
+                // Tap safe bounds (title strip for large folders) to inspect & scroll full folder contents.
+                onProgress(ScanProgress.ScanningFolder(folder.name, currentPage, rawEntries.size, scrollStep = 1))
                 val beforeSig = LauncherTreeParser.visiblePageSignature(driver.currentSnapshot()?.root ?: root)
                 if (driver.tapBounds(folder.tapBounds)) {
                     val afterSnap = driver.waitForTreeChange(beforeSig, timeoutMs = 1_100L)
@@ -131,10 +132,23 @@ class AutoScannerStateMachine(
                     val folderRoot = afterSnap?.root
                     if (folderRoot != null && LauncherTreeParser.isFolderOpen(folderRoot)) {
                         foldersScanned++
-                        val actualFolderName = LauncherTreeParser.getOpenFolderName(folderRoot) ?: folder.name
-                        collectOpenFolderIcons(folderRoot, currentPage, actualFolderName).forEach(::addRaw)
-                        driver.pressBack()
-                        driver.waitForTreeChange(LauncherTreeParser.visiblePageSignature(folderRoot), timeoutMs = 900L)
+                        val scannedInFolder = scanOpenFolderWithScrolling(
+                            initialRoot = folderRoot,
+                            page = currentPage,
+                            fallbackFolderName = folder.name,
+                            foundBaseCount = rawEntries.size,
+                        )
+                        scannedInFolder.forEach(::addRaw)
+
+                        // Close folder cleanly before moving on.
+                        val closingRoot = driver.currentSnapshot()?.root ?: folderRoot
+                        if (LauncherTreeParser.isFolderOpen(closingRoot)) {
+                            driver.pressBack()
+                            driver.waitForTreeChange(
+                                LauncherTreeParser.visiblePageSignature(closingRoot),
+                                timeoutMs = 900L,
+                            )
+                        }
                     }
                 }
             }
@@ -147,6 +161,90 @@ class AutoScannerStateMachine(
         }
 
         return buildReview(now, pagesScanned, foldersScanned, rawEntries, cancelled = false)
+    }
+
+    /**
+     * Scrolls through every viewport of an opened folder (vertical drag first; horizontal fallback
+     * if the first vertical drag doesn't move). Deduplicates overlapping labels across scroll steps
+     * while preserving genuine duplicate apps visible in the same viewport.
+     */
+    private suspend fun scanOpenFolderWithScrolling(
+        initialRoot: LauncherNode,
+        page: Int,
+        fallbackFolderName: String,
+        foundBaseCount: Int,
+    ): List<RawScannedEntry> {
+        val folderName = LauncherTreeParser.getOpenFolderName(initialRoot) ?: fallbackFolderName
+        val recordedByLabel = mutableMapOf<String, Int>()
+        val collected = mutableListOf<RawScannedEntry>()
+        val visitedFolderSigs = mutableSetOf<String>()
+
+        var curRoot: LauncherNode = initialRoot
+        var scrollStep = 1
+        var useHorizontalMode = false
+
+        while (!driver.isCancelled && scrollStep <= MAX_FOLDER_SCROLLS) {
+            if (!LauncherTreeParser.isFolderOpen(curRoot)) break
+            val sig = LauncherTreeParser.folderScrollSignature(curRoot)
+            if (sig in visitedFolderSigs && scrollStep > 1) break
+            visitedFolderSigs.add(sig)
+
+            val viewportIcons = collectOpenFolderIcons(curRoot, page, folderName, scrollStep)
+            val countsThisStep = mutableMapOf<String, Int>()
+            for (icon in viewportIcons) {
+                val key = LabelNormalizer.normalize(icon.label).lowercase()
+                val idxThisStep = (countsThisStep[key] ?: 0) + 1
+                countsThisStep[key] = idxThisStep
+                val alreadyRecorded = recordedByLabel[key] ?: 0
+                if (idxThisStep > alreadyRecorded) {
+                    recordedByLabel[key] = idxThisStep
+                    collected.add(icon)
+                }
+            }
+
+            onProgress(ScanProgress.ScanningFolder(folderName, page, foundBaseCount + collected.size, scrollStep))
+
+            val gridBounds = LauncherTreeParser.getOpenFolderGridBounds(curRoot)
+            val scrollable = LauncherTreeParser.findScrollableNodeInFolder(curRoot)
+            val moved = if (useHorizontalMode) {
+                driver.swipeFolderHorizontalNext(gridBounds)
+            } else {
+                driver.scrollFolderDown(gridBounds, scrollable)
+            }
+            if (!moved) break
+
+            val nextSnap = driver.waitForTreeChange(sig, timeoutMs = 1_100L) ?: break
+            if (!nextSnap.isLauncher) {
+                // Unexpected launch during scroll gesture — bounce home and stop this folder.
+                driver.pressHome()
+                driver.waitForLauncher()
+                break
+            }
+            val nextRoot = nextSnap.root ?: break
+            if (!LauncherTreeParser.isFolderOpen(nextRoot)) break
+
+            val nextSig = LauncherTreeParser.folderScrollSignature(nextRoot)
+            if (nextSig == sig) {
+                if (scrollStep == 1 && !useHorizontalMode) {
+                    // Try horizontal folder paging once before concluding single-page folder.
+                    useHorizontalMode = true
+                    if (!driver.swipeFolderHorizontalNext(gridBounds)) break
+                    val hSnap = driver.waitForTreeChange(sig, timeoutMs = 950L) ?: break
+                    val hRoot = hSnap.root ?: break
+                    if (!LauncherTreeParser.isFolderOpen(hRoot)) break
+                    if (LauncherTreeParser.folderScrollSignature(hRoot) == sig) break
+                    curRoot = hRoot
+                    scrollStep++
+                    continue
+                }
+                break
+            }
+
+            curRoot = nextRoot
+            scrollStep++
+        }
+
+        return collected
     }
 
     private fun collectDockIcons(root: LauncherNode): List<RawScannedEntry> {
@@ -188,7 +286,10 @@ class AutoScannerStateMachine(
             if (node.isClickable &&
                 cls.endsWith("RelativeLayout") &&
                 node.viewId != LauncherTreeParser.CLEAR_BODY_ID &&
-                LauncherTreeParser.findFirstById(node, LauncherTreeParser.PREVIEW_CONTAINER_ID) != null
+                (
+                    LauncherTreeParser.findFirstById(node, LauncherTreeParser.PREVIEW_CONTAINER_ID) != null ||
+                        hasMiniIconChild(node)
+                    )
             ) {
                 return
             }
@@ -230,10 +331,18 @@ class AutoScannerStateMachine(
         return result
     }
 
+    private fun hasMiniIconChild(node: LauncherNode): Boolean {
+        return node.children.any { ch ->
+            (ch.isClickable && ch.className?.endsWith("ImageView") == true && !ch.contentDescription.isNullOrBlank()) ||
+                hasMiniIconChild(ch)
+        }
+    }
+
     private fun collectOpenFolderIcons(
         folderRoot: LauncherNode,
         page: Int,
         folderName: String,
+        scrollStep: Int,
     ): List<RawScannedEntry> {
         val grid = LauncherTreeParser.findFirstById(folderRoot, LauncherTreeParser.FOLDER_GRID_ID) ?: return emptyList()
         val gridBounds = grid.bounds
@@ -251,7 +360,7 @@ class AutoScannerStateMachine(
                         row = cell.row,
                         column = cell.column,
                         folderName = folderName,
-                        folderPage = 1,
+                        folderPage = scrollStep,
                     ),
                 )
             }
@@ -261,8 +370,8 @@ class AutoScannerStateMachine(
 
     private suspend fun goToFirstPage(initial: LauncherSnapshot?): LauncherSnapshot? {
         var snap = initial ?: driver.currentSnapshot() ?: return null
-        var root = snap.root ?: return snap
-        var indicator = LauncherTreeParser.parsePageIndicator(root)
+        val root = snap.root ?: return snap
+        val indicator = LauncherTreeParser.parsePageIndicator(root)
         val dot1 = indicator?.clickableDots?.get(1)
         if (indicator != null && indicator.currentPage > 1 && dot1 != null) {
             val prevSig = LauncherTreeParser.visiblePageSignature(root)
@@ -350,5 +459,9 @@ class AutoScannerStateMachine(
             missingApps = missing,
             cancelled = cancelled,
         )
+    }
+
+    companion object {
+        private const val MAX_FOLDER_SCROLLS = 16
     }
 }

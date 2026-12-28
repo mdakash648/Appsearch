@@ -126,6 +126,61 @@ class AccessibilityLauncherDriver(
         )
     }
 
+    override suspend fun scrollFolderDown(folderGridBounds: ScreenRect?, scrollableNode: LauncherNode?): Boolean {
+        if (isCancelled) return false
+        val (w, h) = realScreenSize()
+        // Swipe strictly INSIDE the folder grid so we never tap the outside backdrop (which closes the folder).
+        val (cx, startY, endY) = if (folderGridBounds != null && !folderGridBounds.isEmpty && folderGridBounds.height > 200) {
+            Triple(
+                folderGridBounds.centerX.toFloat(),
+                folderGridBounds.bottom - folderGridBounds.height * 0.16f,
+                folderGridBounds.top + folderGridBounds.height * 0.18f,
+            )
+        } else {
+            Triple(w * 0.50f, h * 0.66f, h * 0.34f)
+        }
+        val duration = swipeDurationMs.coerceIn(260L, 460L)
+        val swiped = dispatchSwipe(
+            startX = cx,
+            startY = startY,
+            endX = cx,
+            endY = endY,
+            durationMs = duration,
+        )
+        if (swiped) return true
+
+        // Fallback: Accessibility ACTION_SCROLL_FORWARD when gesture fails.
+        if (scrollableNode != null) {
+            val info = nodeCache[scrollableNode.id]
+            if (info != null) {
+                return runCatching { info.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
+                    .getOrDefault(false)
+            }
+        }
+        return false
+    }
+
+    override suspend fun swipeFolderHorizontalNext(folderGridBounds: ScreenRect?): Boolean {
+        if (isCancelled) return false
+        val (w, h) = realScreenSize()
+        val (cy, startX, endX) = if (folderGridBounds != null && !folderGridBounds.isEmpty && folderGridBounds.width > 200) {
+            Triple(
+                folderGridBounds.centerY.toFloat(),
+                folderGridBounds.right - folderGridBounds.width * 0.14f,
+                folderGridBounds.left + folderGridBounds.width * 0.14f,
+            )
+        } else {
+            Triple(h * 0.52f, w * 0.78f, w * 0.22f)
+        }
+        return dispatchSwipe(
+            startX = startX,
+            startY = cy,
+            endX = endX,
+            endY = cy,
+            durationMs = swipeDurationMs.coerceIn(240L, 420L),
+        )
+    }
+
     override suspend fun tapBounds(bounds: ScreenRect): Boolean {
         if (bounds.isEmpty || isCancelled) return false
         val path = Path().apply {

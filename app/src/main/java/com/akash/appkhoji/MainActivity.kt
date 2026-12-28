@@ -245,7 +245,10 @@ private fun AppKhojiNavHost(container: AppContainer, prefs: AppPrefsState) {
                         service.startAutoScan(
                             gridRows = prefs.gridRows,
                             gridColumns = prefs.gridColumns,
-                            onComplete = {
+                            onComplete = { review ->
+                                if (!review.cancelled && review.found.isNotEmpty()) {
+                                    Toast.makeText(context, R.string.scan_saved_toast, Toast.LENGTH_SHORT).show()
+                                }
                                 val backIntent = Intent(context, MainActivity::class.java).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                                 }

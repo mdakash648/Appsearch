@@ -34,5 +34,10 @@ data class ScanReviewResult(
 sealed interface ScanProgress {
     data object Starting : ScanProgress
     data class ScanningPage(val current: Int, val total: Int?, val foundSoFar: Int) : ScanProgress
-    data class ScanningFolder(val folderName: String, val page: Int, val foundSoFar: Int) : ScanProgress
+    data class ScanningFolder(
+        val folderName: String,
+        val page: Int,
+        val foundSoFar: Int,
+        val scrollStep: Int = 1,
+    ) : ScanProgress
 }

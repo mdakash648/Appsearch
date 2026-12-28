@@ -59,6 +59,7 @@
     <string name="find_progress_page">পেজ %1$d দেখা হচ্ছে…</string>
     <string name="find_progress_page_of">পেজ %1$d/%2$d দেখা হচ্ছে…</string>
     <string name="find_progress_folder">ফোল্ডার খুলছি: %1$s</string>
+    <string name="find_progress_scroll_folder">ফোল্ডার স্ক্রল করছি: %1$s (ধাপ %2$d)</string>
     <string name="find_not_found">“%1$s” পাওয়া যায়নি</string>
     <string name="find_action_rescan">আবার খুঁজুন</string>
     <string name="find_cancelled_call">কল চলায় খোঁজা বন্ধ করা হয়েছে</string>
@@ -91,7 +92,7 @@
     <string name="scan_action_save">ফলাফল সেভ করুন</string>
     <string name="scan_progress_start">স্ক্যান শুরু হচ্ছে…</string>
     <string name="scan_progress_page">স্ক্যান: পেজ %1$d/%2$s (%3$dটি পাওয়া)</string>
-    <string name="scan_progress_folder">ফোল্ডার স্ক্যান: %1$s (পেজ %2$d)</string>
+    <string name="scan_progress_folder">ফোল্ডার স্ক্যান: %1$s (পেজ %2$d · স্ক্রল %3$d)</string>
     <string name="scan_summary_line">%1$dটি পেজ · %2$dটি ফোল্ডার · %3$dটি অ্যাপ মিলেছে</string>
     <string name="scan_tab_found">পাওয়া (%1$d)</string>
     <string name="scan_tab_unmatched">অমিলা (%1$d)</string>

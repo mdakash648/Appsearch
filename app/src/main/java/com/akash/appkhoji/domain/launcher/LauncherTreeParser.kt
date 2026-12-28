@@ -93,24 +93,68 @@ object LauncherTreeParser {
     }
 
     /**
-     * Computes a lightweight text signature of the currently visible page to detect page changes.
+     * Computes a lightweight text signature of the currently visible page or open folder.
+     * When a folder is open, includes coarse vertical positions so scroll steps are detected accurately.
      */
     fun visiblePageSignature(root: LauncherNode): String {
+        if (isFolderOpen(root)) {
+            return folderScrollSignature(root)
+        }
         val indicator = parsePageIndicator(root)
         val labels = mutableListOf<String>()
-        val scopeNode = findFirstById(root, FOLDER_GRID_ID)
-            ?: findFirstById(root, WORKSPACE_ID)
-            ?: root
+        val scopeNode = findFirstById(root, WORKSPACE_ID) ?: root
         walk(scopeNode) { node ->
             if (!node.isVisibleToUser) return@walk
             if (node.isClickable && !node.bestLabel.isNullOrBlank()) {
                 val clean = LabelNormalizer.normalize(node.bestLabel)
-                if (clean.isNotEmpty() && !dotScreenRegex.matches(clean) && labels.size < 12) {
+                if (clean.isNotEmpty() && !dotScreenRegex.matches(clean) && labels.size < 16) {
                     labels.add(clean)
                 }
             }
         }
         return "p=${indicator?.currentPage ?: "?"}|${labels.joinToString(",")}"
+    }
+
+    /**
+     * Signature for an open folder viewport capturing both visible labels and coarse Y/X buckets.
+     * Changes on every real scroll step and stabilizes once the bottom/end of the folder is reached.
+     */
+    fun folderScrollSignature(root: LauncherNode): String {
+        val folderName = getOpenFolderName(root).orEmpty()
+        val grid = findFirstById(root, FOLDER_GRID_ID) ?: findFirstById(root, FOLDER_ID) ?: root
+        val items = mutableListOf<String>()
+        walk(grid) { node ->
+            if (!node.isVisibleToUser || node.bounds.isEmpty) return@walk
+            if (node.isClickable && node.className?.endsWith("TextView") == true) {
+                val clean = LabelNormalizer.normalize(node.bestLabel)
+                if (clean.isNotEmpty()) {
+                    val yBucket = node.bounds.top / 40
+                    val xBucket = node.bounds.left / 40
+                    items.add("$clean@$xBucket:$yBucket")
+                }
+            }
+        }
+        return "f=$folderName|${items.joinToString(",")}"
+    }
+
+    /**
+     * Returns true if the icon is comfortably visible inside the folder grid viewport
+     * (not clipped to a sliver at the top or bottom scroll edge).
+     */
+    fun isIconComfortablyVisible(iconBounds: ScreenRect, gridBounds: ScreenRect?): Boolean {
+        if (iconBounds.isEmpty) return false
+        if (gridBounds == null || gridBounds.isEmpty) return true
+        val minExpectedHeight = (gridBounds.width / 3f * 0.55f).toInt().coerceAtLeast(80)
+        val visibleTop = maxOf(iconBounds.top, gridBounds.top)
+        val visibleBottom = minOf(iconBounds.bottom, gridBounds.bottom)
+        return (visibleBottom - visibleTop) >= minExpectedHeight
+    }
+
+    fun findScrollableNodeInFolder(root: LauncherNode): LauncherNode? {
+        val grid = findFirstById(root, FOLDER_GRID_ID)
+        if (grid != null && grid.isScrollable) return grid
+        val folder = findFirstById(root, FOLDER_ID) ?: return null
+        return findFirst(folder) { it.isScrollable && it.viewId != WORKSPACE_ID }
     }
 
     /**

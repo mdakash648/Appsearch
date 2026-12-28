@@ -59,6 +59,7 @@
     <string name="find_progress_page">Checking page %1$d…</string>
     <string name="find_progress_page_of">Checking page %1$d/%2$d…</string>
     <string name="find_progress_folder">Opening folder: %1$s</string>
+    <string name="find_progress_scroll_folder">Scrolling folder: %1$s (step %2$d)</string>
     <string name="find_not_found">“%1$s” not found</string>
     <string name="find_action_rescan">Rescan</string>
     <string name="find_cancelled_call">Search cancelled during a call</string>
@@ -91,7 +92,7 @@
     <string name="scan_action_save">Save results</string>
     <string name="scan_progress_start">Starting scan…</string>
     <string name="scan_progress_page">Scanning page %1$d/%2$s (%3$d found)</string>
-    <string name="scan_progress_folder">Scanning folder: %1$s (page %2$d)</string>
+    <string name="scan_progress_folder">Scanning folder: %1$s (page %2$d · scroll %3$d)</string>
     <string name="scan_summary_line">%1$d pages · %2$d folders · %3$d matched</string>
     <string name="scan_tab_found">Found (%1$d)</string>
     <string name="scan_tab_unmatched">Unmatched (%1$d)</string>

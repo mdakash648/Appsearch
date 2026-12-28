@@ -247,6 +247,11 @@ class AppKhojiAccessibilityService : AccessibilityService() {
                             }
                         }
                         is FindProgress.OpeningFolder -> getString(R.string.find_progress_folder, progress.folderName)
+                        is FindProgress.ScrollingFolder -> getString(
+                            R.string.find_progress_scroll_folder,
+                            progress.folderName,
+                            progress.step,
+                        )
                     }
                     statusOverlay?.showProgress(text) { cancelActiveOperation("user") }
                 },
@@ -359,6 +364,7 @@ class AppKhojiAccessibilityService : AccessibilityService() {
                             R.string.scan_progress_folder,
                             progress.folderName,
                             progress.page,
+                            progress.scrollStep,
                         )
                     }
                     statusOverlay?.showProgress(text) { cancelActiveOperation("user_scan") }
@@ -375,6 +381,10 @@ class AppKhojiAccessibilityService : AccessibilityService() {
 
             isOperating = false
             _isScanning.value = false
+            if (!review.cancelled && review.found.any { !it.skippedDueToManual }) {
+                // Auto-save scanned map immediately so subsequent "Where?" jumps directly to the mapped page/folder!
+                runCatching { container.appRepository.applyScanReview(review) }
+            }
             _lastScanReview.value = review
             statusOverlay?.hide()
             onComplete(review)
