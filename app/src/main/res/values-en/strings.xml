@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AppKhoji</string>
+    <string name="app_name">Appsearch</string>
     <string name="app_subtitle">Find any app on your Xiaomi phone in seconds</string>
     <string name="version_label">Version %1$s</string>
 
     <!-- Accessibility service metadata -->
-    <string name="accessibility_service_label">AppKhoji</string>
+    <string name="accessibility_service_label">Appsearch</string>
     <string name="accessibility_service_description">Used to locate and highlight installed apps on the home screen, folders, and app drawer, and for auto-scanning. Nothing leaves your phone.</string>
+
+    <!-- Entry points -->
+    <string name="widget_search_hint">Appsearch · Search apps…</string>
+    <string name="tile_search_label">Appsearch</string>
 
     <!-- Common -->
     <string name="action_back">Back</string>
@@ -26,7 +30,7 @@
 
     <!-- Service status banner -->
     <string name="banner_service_disabled_title">Accessibility service is off</string>
-    <string name="banner_service_disabled_body">Enable the service to locate apps and run diagnostics capture.</string>
+    <string name="banner_service_disabled_body">Enable the service to locate apps and run auto-scan.</string>
     <string name="banner_service_killed_title">Service was stopped by the system</string>
     <string name="banner_service_killed_body">It is enabled in Settings but not connected. Toggle it off and back on, and check Autostart and Battery settings.</string>
 
@@ -40,6 +44,11 @@
     <string name="home_action_edit_aliases">Edit aliases</string>
     <string name="home_nav_onboarding">Setup</string>
     <string name="home_nav_diagnostics">Diagnostics</string>
+    <string name="home_nav_scan">Auto Scan</string>
+    <string name="home_nav_apps">All Apps</string>
+    <string name="home_nav_editor">Editor</string>
+    <string name="home_nav_io">JSON / AI</string>
+    <string name="home_nav_settings">Settings</string>
     <string name="home_dual_badge">Dual</string>
     <string name="home_empty_title">No matching apps</string>
     <string name="home_empty_body">No app matches “%1$s”. Try another spelling or add a custom alias.</string>
@@ -74,33 +83,109 @@
     <string name="alias_dialog_add">Add</string>
     <string name="alias_dialog_saved">Aliases saved</string>
 
+    <!-- Auto scan & review -->
+    <string name="scan_title">Auto Scan &amp; Review</string>
+    <string name="scan_card_title">Scan all pages &amp; folders</string>
+    <string name="scan_card_desc">Walks home pages, dock, and folders to record app locations without launching apps or overwriting MANUAL entries.</string>
+    <string name="scan_action_start">Start scan</string>
+    <string name="scan_action_save">Save results</string>
+    <string name="scan_progress_start">Starting scan…</string>
+    <string name="scan_progress_page">Scanning page %1$d/%2$s (%3$d found)</string>
+    <string name="scan_progress_folder">Scanning folder: %1$s (page %2$d)</string>
+    <string name="scan_summary_line">%1$d pages · %2$d folders · %3$d matched</string>
+    <string name="scan_tab_found">Found (%1$d)</string>
+    <string name="scan_tab_unmatched">Unmatched (%1$d)</string>
+    <string name="scan_tab_missing">Missing (%1$d)</string>
+    <string name="scan_kept_manual">MANUAL preserved</string>
+    <string name="scan_saved_toast">Scan results saved</string>
+
+    <!-- All apps screen -->
+    <string name="all_apps_title">All Apps &amp; Locations (%1$d)</string>
+    <string name="all_apps_no_location">No saved location yet</string>
+
+    <!-- Manual editor -->
+    <string name="editor_title">Manual Location Editor</string>
+    <string name="editor_selected_app">App: %1$s</string>
+    <string name="editor_filter_apps">Filter apps by name…</string>
+    <string name="area_home">Home</string>
+    <string name="area_dock">Dock</string>
+    <string name="area_drawer">Drawer</string>
+    <string name="editor_page_label">Page:</string>
+    <string name="editor_grid_hint">Tap a cell (Row %1$d, Col %2$d)</string>
+    <string name="editor_folder_label">Folder name (optional)</string>
+    <string name="editor_folder_page_label">Folder page:</string>
+    <string name="editor_save_manual">Save as MANUAL</string>
+    <string name="editor_existing_locations">Saved locations</string>
+    <string name="editor_saved_toast">Manual location saved</string>
+
+    <!-- JSON Import/Export & AI Prompt -->
+    <string name="io_title">JSON Import / Export &amp; AI</string>
+    <string name="io_ai_title">Copy AI Prompt</string>
+    <string name="io_ai_privacy_warning">Privacy reminder: Hide private notifications or widgets before sending screenshots to any AI.</string>
+    <string name="io_copy_ai_prompt">Copy AI prompt</string>
+    <string name="io_ai_copied">AI prompt copied to clipboard</string>
+    <string name="io_export_title">Export / Share (%1$d locations)</string>
+    <string name="io_export_button">Export JSON</string>
+    <string name="io_export_success">JSON file saved</string>
+    <string name="io_export_failed">Export failed</string>
+    <string name="io_share_chooser">Share JSON locations</string>
+    <string name="io_import_title">Import JSON</string>
+    <string name="io_pick_file">Pick file</string>
+    <string name="io_paste_clipboard">Paste clipboard</string>
+    <string name="io_json_input_label">JSON text</string>
+    <string name="io_preview_button">Preview</string>
+    <string name="io_import_read_failed">Could not read file</string>
+    <string name="io_preview_title">Import preview (%1$d)</string>
+    <string name="io_unmatched">Unmatched</string>
+    <string name="io_fuzzy_confirm">Fuzzy match — verify</string>
+    <string name="io_merge_button">Merge</string>
+    <string name="io_replace_button">Replace</string>
+    <string name="io_imported_count">Imported %1$d locations</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_bubble_title">Floating search bubble</string>
+    <string name="settings_bubble_desc">Draggable edge bubble (hidden during scanning/finding)</string>
+    <string name="settings_swipe_speed">Swipe speed</string>
+    <string name="settings_speed_fast">Fast</string>
+    <string name="settings_speed_normal">Normal</string>
+    <string name="settings_speed_slow">Slow</string>
+    <string name="settings_highlight_duration">Highlight duration</string>
+    <string name="settings_seconds">%1$ds</string>
+    <string name="settings_grid_title">Home grid settings</string>
+    <string name="settings_drawer_enabled">App drawer enabled</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_bn">বাংলা</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_system">System</string>
+    <string name="settings_tools_title">Tools &amp; Data</string>
+    <string name="settings_clear_locations">Clear locations only</string>
+    <string name="settings_clear_all">Clear all data</string>
+    <string name="settings_clear_confirm_title">Clear all data?</string>
+    <string name="settings_clear_confirm_body">Deletes all saved locations, custom aliases, and preferences.</string>
+    <string name="settings_cleared_toast">Data cleared</string>
+
     <!-- Onboarding screen -->
     <string name="onboarding_title">Setup Checklist</string>
-    <string name="onboarding_intro">Complete these 5 steps so AppKhoji runs reliably on Xiaomi HyperOS / MIUI. Each step shows its live status.</string>
-
+    <string name="onboarding_intro">Complete these 5 steps so Appsearch runs reliably on Xiaomi HyperOS / MIUI. Each step shows its live status.</string>
     <string name="step1_title">1. Consent &amp; Privacy</string>
-    <string name="step1_desc">AppKhoji only reads launcher icons, labels, and positions so it can locate the app you search for. Nothing leaves your phone — the app has no INTERNET permission.</string>
+    <string name="step1_desc">Appsearch only reads launcher icons, labels, and positions so it can locate the app you search for. Nothing leaves your phone — the app has no INTERNET permission.</string>
     <string name="step1_accept">I understand and agree</string>
-
     <string name="step2_title">2. Allow restricted settings</string>
     <string name="step2_desc">On Android 13+, sideloaded APKs lock Accessibility. Open App Info, tap the menu (⋮), and choose “Allow restricted settings”.</string>
     <string name="step2_button">Open App Info</string>
-
     <string name="step3_title">3. Enable Accessibility service</string>
-    <string name="step3_desc">Under Downloaded apps / Installed services, select “AppKhoji” and turn it on.</string>
+    <string name="step3_desc">Under Downloaded apps / Installed services, select “Appsearch” and turn it on.</string>
     <string name="step3_button">Open Accessibility</string>
-
     <string name="step4_title">4. Background pop-up windows</string>
     <string name="step4_desc">Go to App Info → Other permissions → set “Display pop-up windows while running in the background” to Always allow.</string>
     <string name="step4_button">Open Permissions</string>
-
     <string name="step5_title">5. Autostart, Battery &amp; Recents lock</string>
-    <string name="step5_desc">Keep the service alive: (a) turn on Autostart, (b) set Battery saver to “No restrictions”, (c) lock AppKhoji in Recents.</string>
+    <string name="step5_desc">Keep the service alive: (a) turn on Autostart, (b) set Battery saver to “No restrictions”, (c) lock Appsearch in Recents.</string>
     <string name="step5_autostart_button">Open Autostart</string>
     <string name="step5_battery_button">Open Battery</string>
     <string name="step5_battery_status_ok">Battery optimization disabled</string>
     <string name="step5_battery_status_missing">Battery optimization active (set No restrictions)</string>
-
     <string name="intent_fallback_toast">Direct page unavailable — opened App Info instead</string>
     <string name="intent_failed_toast">Could not open Settings — please open it manually</string>
     <string name="onboarding_all_done_cta">Open Diagnostics</string>
@@ -113,17 +198,14 @@
     <string name="diag_overlay_button">Capture · %1$s</string>
     <string name="diag_overlay_saved">Saved (%1$d)</string>
     <string name="diag_overlay_failed">Capture failed</string>
-
     <string name="diag_tag_label">Select tag for the next capture</string>
     <string name="diag_tag_home">Home</string>
     <string name="diag_tag_folder">Folder</string>
     <string name="diag_tag_large_folder">Large Folder</string>
     <string name="diag_tag_drawer">Drawer</string>
     <string name="diag_tag_app_vault">App Vault</string>
-
     <string name="diag_checklist_title">5 screens to capture</string>
     <string name="diag_checklist_body">1. Regular Home page (with apps and widgets)\n2. An open regular Folder\n3. A Home page showing a Large Folder\n4. App Drawer (if enabled)\n5. App Vault (leftmost minus screen)</string>
-
     <string name="diag_saved_title">Saved dumps (%1$d)</string>
     <string name="diag_clear_all">Clear all</string>
     <string name="diag_clear_confirm_title">Delete all dumps?</string>

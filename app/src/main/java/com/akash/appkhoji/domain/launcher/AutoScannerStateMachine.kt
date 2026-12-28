@@ -1,0 +1,354 @@
+package com.akash.appkhoji.domain.launcher
+
+import com.akash.appkhoji.data.db.AppLocationEntity
+import com.akash.appkhoji.data.db.InstalledAppEntity
+import com.akash.appkhoji.data.db.LocationArea
+import com.akash.appkhoji.data.db.LocationSource
+
+/**
+ * Walks all home pages, dock, collapsed folders, and large folders on Xiaomi launchers.
+ * Records visible icon labels and grid coordinates without ever launching apps or touching widgets.
+ */
+class AutoScannerStateMachine(
+    private val driver: LauncherDriver,
+    private val installedApps: List<InstalledAppEntity>,
+    private val existingLocations: List<AppLocationEntity>,
+    private val gridRows: Int,
+    private val gridColumns: Int,
+    private val onProgress: (ScanProgress) -> Unit = {},
+) {
+    suspend fun scan(): ScanReviewResult {
+        val now = System.currentTimeMillis()
+        val rawEntries = mutableListOf<RawScannedEntry>()
+        val seenKeys = mutableSetOf<String>()
+        var pagesScanned = 0
+        var foldersScanned = 0
+
+        fun addRaw(entry: RawScannedEntry) {
+            val clean = LabelNormalizer.normalize(entry.label)
+            if (clean.isEmpty()) return
+            val key = "${entry.area}|${entry.page}|${entry.folderName}|${entry.row}|${entry.column}|${clean.lowercase()}"
+            if (seenKeys.add(key)) {
+                rawEntries.add(entry.copy(label = clean))
+            }
+        }
+
+        if (driver.isCancelled) {
+            return buildReview(now, 0, 0, rawEntries, cancelled = true)
+        }
+
+        onProgress(ScanProgress.Starting)
+        driver.pressHome()
+        var snap = driver.waitForLauncher()
+        if (snap == null || !snap.isLauncher) {
+            return buildReview(now, 0, 0, rawEntries, cancelled = driver.isCancelled)
+        }
+
+        // Close any open folder first.
+        snap.root?.let { root ->
+            if (LauncherTreeParser.isFolderOpen(root)) {
+                driver.pressBack()
+                snap = driver.waitForTreeChange(LauncherTreeParser.visiblePageSignature(root)) ?: snap
+            }
+        }
+
+        // Move to page 1.
+        snap = goToFirstPage(snap)
+        if (driver.isCancelled) {
+            return buildReview(now, pagesScanned, foldersScanned, rawEntries, cancelled = true)
+        }
+
+        val visitedSignatures = mutableSetOf<String>()
+        var dockScanned = false
+        var fallbackPage = 1
+        val maxPages = 24
+
+        while (snap != null && fallbackPage <= maxPages) {
+            if (driver.isCancelled) {
+                return buildReview(now, pagesScanned, foldersScanned, rawEntries, cancelled = true)
+            }
+            if (!snap.isLauncher || snap.isAppVault) break
+            val root = snap.root ?: break
+
+            val indicator = LauncherTreeParser.parsePageIndicator(root)
+            val currentPage = indicator?.currentPage ?: fallbackPage
+            val totalPages = indicator?.totalPages
+            val sig = LauncherTreeParser.visiblePageSignature(root)
+            if (sig in visitedSignatures && fallbackPage > 1) break
+            visitedSignatures.add(sig)
+
+            pagesScanned++
+            onProgress(ScanProgress.ScanningPage(currentPage, totalPages, rawEntries.size))
+
+            // 1. Scan dock once
+            if (!dockScanned) {
+                collectDockIcons(root).forEach(::addRaw)
+                dockScanned = true
+            }
+
+            // 2. Scan visible regular icons on this page (skipping widgets!)
+            collectHomeIcons(root, currentPage).forEach(::addRaw)
+
+            // 3. Scan folders on this page (large folder mini-icons + open every folder safely!)
+            val folders = LauncherTreeParser.listVisibleFolders(root, driver.screenWidth)
+            for (folder in folders) {
+                if (driver.isCancelled) {
+                    return buildReview(now, pagesScanned, foldersScanned, rawEntries, cancelled = true)
+                }
+
+                // Collect directly visible mini-icons inside large folders even if opening fails.
+                val folderGridCell = GridMath.boundsToCell(
+                    folder.containerNode.bounds,
+                    GridMath.defaultHomeMetrics(driver.screenWidth, driver.screenHeight, gridRows, gridColumns),
+                )
+                folder.miniIcons.forEachIndexed { idx, mini ->
+                    val label = mini.bestLabel ?: return@forEachIndexed
+                    addRaw(
+                        RawScannedEntry(
+                            label = label,
+                            area = LocationArea.HOME,
+                            page = currentPage,
+                            row = folderGridCell.row,
+                            column = folderGridCell.column,
+                            folderName = folder.name,
+                            folderPage = 1,
+                            isLargeFolderMiniIcon = true,
+                        ),
+                    )
+                }
+
+                // Tap safe bounds (title strip for large folders) to inspect full folder contents.
+                onProgress(ScanProgress.ScanningFolder(folder.name, currentPage, rawEntries.size))
+                val beforeSig = LauncherTreeParser.visiblePageSignature(driver.currentSnapshot()?.root ?: root)
+                if (driver.tapBounds(folder.tapBounds)) {
+                    val afterSnap = driver.waitForTreeChange(beforeSig, timeoutMs = 1_100L)
+                    if (afterSnap != null && !afterSnap.isLauncher) {
+                        // Unexpected app launched — bounce back home cleanly!
+                        driver.pressHome()
+                        driver.waitForLauncher()
+                        continue
+                    }
+                    val folderRoot = afterSnap?.root
+                    if (folderRoot != null && LauncherTreeParser.isFolderOpen(folderRoot)) {
+                        foldersScanned++
+                        val actualFolderName = LauncherTreeParser.getOpenFolderName(folderRoot) ?: folder.name
+                        collectOpenFolderIcons(folderRoot, currentPage, actualFolderName).forEach(::addRaw)
+                        driver.pressBack()
+                        driver.waitForTreeChange(LauncherTreeParser.visiblePageSignature(folderRoot), timeoutMs = 900L)
+                    }
+                }
+            }
+
+            if (totalPages != null && currentPage >= totalPages) break
+            val prevSig = LauncherTreeParser.visiblePageSignature(driver.currentSnapshot()?.root ?: root)
+            if (!driver.swipeNextPage()) break
+            snap = driver.waitForTreeChange(prevSig, timeoutMs = 1_200L)
+            fallbackPage++
+        }
+
+        return buildReview(now, pagesScanned, foldersScanned, rawEntries, cancelled = false)
+    }
+
+    private fun collectDockIcons(root: LauncherNode): List<RawScannedEntry> {
+        val hotseat = LauncherTreeParser.findFirstById(root, LauncherTreeParser.HOTSEAT_ID) ?: return emptyList()
+        val dockMetrics = GridMath.defaultDockMetrics(driver.screenWidth, driver.screenHeight, gridColumns)
+        val result = mutableListOf<RawScannedEntry>()
+        LauncherTreeParser.walk(hotseat) { node ->
+            if (!node.isVisibleToUser || node.bounds.isEmpty) return@walk
+            if (node.isClickable && node.className?.endsWith("TextView") == true) {
+                val label = node.bestLabel ?: return@walk
+                val cell = GridMath.boundsToCell(node.bounds, dockMetrics)
+                result.add(
+                    RawScannedEntry(
+                        label = label,
+                        area = LocationArea.DOCK,
+                        page = 1,
+                        row = 1,
+                        column = cell.column,
+                    ),
+                )
+            }
+        }
+        return result
+    }
+
+    private fun collectHomeIcons(root: LauncherNode, page: Int): List<RawScannedEntry> {
+        val workspace = LauncherTreeParser.findFirstById(root, LauncherTreeParser.WORKSPACE_ID) ?: return emptyList()
+        val metrics = GridMath.defaultHomeMetrics(driver.screenWidth, driver.screenHeight, gridRows, gridColumns)
+        val result = mutableListOf<RawScannedEntry>()
+
+        fun visit(node: LauncherNode) {
+            if (!node.isVisibleToUser) return
+            if (node.viewId == LauncherTreeParser.WIDGET_CONTAINER_ID) return
+            if (node.viewId == LauncherTreeParser.HOTSEAT_ID) return
+            if (node.className?.endsWith("SeekBar") == true) return
+
+            val cls = node.className.orEmpty()
+            // Skip folder containers here — handled explicitly so mini-icons don't duplicate as home icons.
+            if (node.isClickable &&
+                cls.endsWith("RelativeLayout") &&
+                node.viewId != LauncherTreeParser.CLEAR_BODY_ID &&
+                LauncherTreeParser.findFirstById(node, LauncherTreeParser.PREVIEW_CONTAINER_ID) != null
+            ) {
+                return
+            }
+
+            if (node.viewId == LauncherTreeParser.CLEAR_BODY_ID && !node.bounds.isEmpty) {
+                val label = node.contentDescription ?: return
+                val cell = GridMath.boundsToCell(node.bounds, metrics)
+                result.add(
+                    RawScannedEntry(
+                        label = label,
+                        area = LocationArea.HOME,
+                        page = page,
+                        row = cell.row,
+                        column = cell.column,
+                    ),
+                )
+                return
+            }
+
+            if (node.isClickable && cls.endsWith("TextView") && !node.bounds.isEmpty) {
+                val label = node.bestLabel ?: return
+                val cell = GridMath.boundsToCell(node.bounds, metrics)
+                result.add(
+                    RawScannedEntry(
+                        label = label,
+                        area = LocationArea.HOME,
+                        page = page,
+                        row = cell.row,
+                        column = cell.column,
+                    ),
+                )
+                return
+            }
+
+            node.children.forEach(::visit)
+        }
+
+        visit(workspace)
+        return result
+    }
+
+    private fun collectOpenFolderIcons(
+        folderRoot: LauncherNode,
+        page: Int,
+        folderName: String,
+    ): List<RawScannedEntry> {
+        val grid = LauncherTreeParser.findFirstById(folderRoot, LauncherTreeParser.FOLDER_GRID_ID) ?: return emptyList()
+        val gridBounds = grid.bounds
+        val result = mutableListOf<RawScannedEntry>()
+        LauncherTreeParser.walk(grid) { node ->
+            if (!node.isVisibleToUser || node.bounds.isEmpty) return@walk
+            if (node.isClickable && node.className?.endsWith("TextView") == true) {
+                val label = node.bestLabel ?: return@walk
+                val cell = GridMath.folderBoundsToCell(node.bounds, gridBounds, columns = 3)
+                result.add(
+                    RawScannedEntry(
+                        label = label,
+                        area = LocationArea.HOME,
+                        page = page,
+                        row = cell.row,
+                        column = cell.column,
+                        folderName = folderName,
+                        folderPage = 1,
+                    ),
+                )
+            }
+        }
+        return result
+    }
+
+    private suspend fun goToFirstPage(initial: LauncherSnapshot?): LauncherSnapshot? {
+        var snap = initial ?: driver.currentSnapshot() ?: return null
+        var root = snap.root ?: return snap
+        var indicator = LauncherTreeParser.parsePageIndicator(root)
+        val dot1 = indicator?.clickableDots?.get(1)
+        if (indicator != null && indicator.currentPage > 1 && dot1 != null) {
+            val prevSig = LauncherTreeParser.visiblePageSignature(root)
+            if (driver.clickNode(dot1) || driver.tapBounds(dot1.bounds)) {
+                val jumped = driver.waitForTreeChange(prevSig, timeoutMs = 1_200L)
+                if (jumped?.root != null && LauncherTreeParser.parsePageIndicator(jumped.root)?.currentPage == 1) {
+                    return jumped
+                }
+            }
+        }
+
+        var safety = 0
+        while (!driver.isCancelled && safety < 20) {
+            val curRoot = snap.root ?: break
+            val curInd = LauncherTreeParser.parsePageIndicator(curRoot)
+            if (curInd != null && curInd.currentPage <= 1) break
+            val prevSig = LauncherTreeParser.visiblePageSignature(curRoot)
+            if (!driver.swipePreviousPage()) break
+            val next = driver.waitForTreeChange(prevSig, timeoutMs = 1_100L) ?: break
+            if (!next.isLauncher || next.isAppVault) {
+                driver.swipeNextPage()
+                return driver.waitForLauncher(timeoutMs = 1_000L)
+            }
+            val nextRoot = next.root ?: break
+            if (LauncherTreeParser.visiblePageSignature(nextRoot) == prevSig) break
+            snap = next
+            safety++
+        }
+        return snap
+    }
+
+    private fun buildReview(
+        timestamp: Long,
+        pagesScanned: Int,
+        foldersScanned: Int,
+        rawEntries: List<RawScannedEntry>,
+        cancelled: Boolean,
+    ): ScanReviewResult {
+        val appsByNormalizedLabel = installedApps.groupBy { LabelNormalizer.normalize(it.label).lowercase() }
+        val manualPackages = existingLocations
+            .filter { it.source == LocationSource.MANUAL }
+            .map { "${it.packageName}#${it.userSerial}" }
+            .toSet()
+
+        val found = mutableListOf<MatchedScanItem>()
+        val unmatched = mutableListOf<RawScannedEntry>()
+        val matchedAppKeys = mutableSetOf<String>()
+
+        for (raw in rawEntries) {
+            val key = LabelNormalizer.normalize(raw.label).lowercase()
+            val candidates = appsByNormalizedLabel[key].orEmpty()
+            if (candidates.isEmpty()) {
+                unmatched.add(raw)
+                continue
+            }
+            val app = candidates.first()
+            val appKey = "${app.packageName}#${app.userSerial}"
+            matchedAppKeys.add(appKey)
+            val skippedManual = appKey in manualPackages
+            val loc = AppLocationEntity(
+                packageName = app.packageName,
+                activity = app.activity,
+                userSerial = app.userSerial,
+                area = raw.area,
+                page = raw.page,
+                row = raw.row,
+                column = raw.column,
+                folderName = raw.folderName,
+                folderPage = raw.folderPage,
+                source = LocationSource.SCAN,
+                updatedAt = timestamp,
+                confirmed = true,
+            )
+            found.add(MatchedScanItem(raw = raw, app = app, location = loc, skippedDueToManual = skippedManual))
+        }
+
+        val missing = installedApps.filter { "${it.packageName}#${it.userSerial}" !in matchedAppKeys }
+
+        return ScanReviewResult(
+            scannedAtMillis = timestamp,
+            pagesScanned = pagesScanned,
+            foldersScanned = foldersScanned,
+            found = found,
+            unmatchedLabels = unmatched,
+            missingApps = missing,
+            cancelled = cancelled,
+        )
+    }
+}

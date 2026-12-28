@@ -1,5 +1,6 @@
 package com.akash.appkhoji.ui.home
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,14 +14,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DataObject
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +86,11 @@ fun HomeScreen(
     onSaveAliases: (AppSearchItem, List<String>, () -> Unit) -> Unit,
     onOpenOnboarding: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenScan: () -> Unit = {},
+    onOpenAllApps: () -> Unit = {},
+    onOpenEditor: () -> Unit = {},
+    onOpenImportExport: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -113,10 +125,10 @@ fun HomeScreen(
                             )
                         }
                     }
-                    IconButton(onClick = onOpenDiagnostics) {
+                    IconButton(onClick = onOpenSettings) {
                         Icon(
-                            imageVector = Icons.Rounded.BugReport,
-                            contentDescription = stringResource(R.string.home_nav_diagnostics),
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.home_nav_settings),
                         )
                     }
                 },
@@ -176,6 +188,35 @@ fun HomeScreen(
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
                 ),
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AssistChip(
+                    onClick = onOpenScan,
+                    label = { Text(stringResource(R.string.home_nav_scan)) },
+                    leadingIcon = { Icon(Icons.Rounded.Radar, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                )
+                AssistChip(
+                    onClick = onOpenAllApps,
+                    label = { Text(stringResource(R.string.home_nav_apps)) },
+                    leadingIcon = { Icon(Icons.Rounded.Apps, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                )
+                AssistChip(
+                    onClick = onOpenEditor,
+                    label = { Text(stringResource(R.string.home_nav_editor)) },
+                    leadingIcon = { Icon(Icons.Rounded.GridView, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                )
+                AssistChip(
+                    onClick = onOpenImportExport,
+                    label = { Text(stringResource(R.string.home_nav_io)) },
+                    leadingIcon = { Icon(Icons.Rounded.DataObject, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                )
+            }
 
             if (!uiState.isLoading) {
                 Text(

@@ -3,21 +3,29 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Magnifying glass circle -->
+    <!-- Subtle outer locate ring -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M50,32 A18,18 0 1,1 49.99,32 Z"
+        android:pathData="M50,24 A26,26 0 1,1 49.99,24 Z"
+        android:strokeAlpha="0.30"
+        android:strokeColor="#BFDBFE"
+        android:strokeWidth="3.5" />
+    <!-- Magnifying glass lens -->
+    <path
+        android:fillColor="#1E40AF"
+        android:fillAlpha="0.25"
+        android:pathData="M50,31 A19,19 0 1,1 49.99,31 Z"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="6" />
+        android:strokeWidth="6.5" />
     <!-- Handle -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M63,63 L75,75"
+        android:pathData="M64,64 L77,77"
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
-        android:strokeWidth="6.5" />
-    <!-- Target dot inside lens -->
+        android:strokeWidth="7.5" />
+    <!-- Locate target dot inside lens -->
     <path
-        android:fillColor="#93C5FD"
-        android:pathData="M50,45 A5,5 0 1,1 49.99,45 Z" />
+        android:fillColor="#5EEAD4"
+        android:pathData="M50,43.5 A6.5,6.5 0 1,1 49.99,43.5 Z" />
 </vector>

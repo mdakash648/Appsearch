@@ -2,7 +2,11 @@ package com.akash.appkhoji.data.repository
 
 import com.akash.appkhoji.data.apps.InstalledAppsRepository
 import com.akash.appkhoji.data.db.AppKhojiDatabase
+import com.akash.appkhoji.data.db.AppLocationEntity
 import com.akash.appkhoji.data.db.InstalledAppEntity
+import com.akash.appkhoji.data.db.LocationSource
+import com.akash.appkhoji.data.json.ImportMode
+import com.akash.appkhoji.domain.launcher.ScanReviewResult
 import com.akash.appkhoji.domain.search.AppSearchItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +22,8 @@ class AppRepository(
 ) {
     private val appDao = database.appDao()
     private val locationDao = database.locationDao()
+
+    val locations: Flow<List<AppLocationEntity>> = locationDao.observeAll()
 
     val searchItems: Flow<List<AppSearchItem>> = combine(
         appDao.observeAll(),
@@ -105,5 +111,49 @@ class AppRepository(
 
     suspend fun getAllEntities(): List<InstalledAppEntity> = withContext(Dispatchers.IO) {
         appDao.getAll()
+    }
+
+    suspend fun getAllLocations(): List<AppLocationEntity> = withContext(Dispatchers.IO) {
+        val current = mutableListOf<AppLocationEntity>()
+        val apps = appDao.getAll()
+        for (app in apps) {
+            current.addAll(locationDao.getForApp(app.packageName, app.userSerial))
+        }
+        current
+    }
+
+    suspend fun saveManualLocation(location: AppLocationEntity) = withContext(Dispatchers.IO) {
+        locationDao.upsertAll(listOf(location.copy(source = LocationSource.MANUAL, confirmed = true)))
+    }
+
+    suspend fun deleteLocation(id: Long) = withContext(Dispatchers.IO) {
+        locationDao.deleteById(id)
+    }
+
+    suspend fun clearLocations() = withContext(Dispatchers.IO) {
+        locationDao.clearAll()
+    }
+
+    suspend fun clearAllLocationsAndReset() = withContext(Dispatchers.IO) {
+        locationDao.clearAll()
+        val apps = appDao.getAll().map { it.copy(aliases = emptyList(), lastUsedAt = 0L) }
+        if (apps.isNotEmpty()) appDao.upsertAll(apps)
+    }
+
+    suspend fun applyScanReview(result: ScanReviewResult) = withContext(Dispatchers.IO) {
+        val toSave = result.found.filter { !it.skippedDueToManual }.map { it.location }
+        locationDao.deleteNonManual()
+        if (toSave.isNotEmpty()) {
+            locationDao.upsertAll(toSave)
+        }
+    }
+
+    suspend fun commitImport(locations: List<AppLocationEntity>, mode: ImportMode) = withContext(Dispatchers.IO) {
+        if (mode == ImportMode.REPLACE) {
+            locationDao.clearAll()
+        }
+        if (locations.isNotEmpty()) {
+            locationDao.upsertAll(locations)
+        }
     }
 }

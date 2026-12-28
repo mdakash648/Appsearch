@@ -12,13 +12,17 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.akash.appkhoji.AppKhojiApp
 import com.akash.appkhoji.BuildConfig
 import com.akash.appkhoji.R
+import com.akash.appkhoji.data.AppContainer
 import com.akash.appkhoji.data.db.AppLocationEntity
 import com.akash.appkhoji.data.db.LocationArea
 import com.akash.appkhoji.data.db.LocationSource
+import com.akash.appkhoji.domain.launcher.AutoScannerStateMachine
 import com.akash.appkhoji.domain.launcher.FindOutcome
 import com.akash.appkhoji.domain.launcher.FindProgress
 import com.akash.appkhoji.domain.launcher.FindRequest
 import com.akash.appkhoji.domain.launcher.NavigatorStateMachine
+import com.akash.appkhoji.domain.launcher.ScanProgress
+import com.akash.appkhoji.domain.launcher.ScanReviewResult
 import com.akash.appkhoji.domain.model.AppInfoConstants
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,9 +40,9 @@ import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
 
 /**
- * Core AccessibilityService for AppKhoji.
- * Hosts Diagnostics capture overlay, Navigator find flow, status pill, and non-blocking highlight ring.
- * Privacy: never logs screen text; ignores windows other than the launcher during find operations.
+ * Core AccessibilityService for Appsearch.
+ * Hosts Diagnostics capture overlay, Floating search bubble, Auto Scanner,
+ * Navigator find flow, status pill, and non-blocking pulsing highlight overlay.
  */
 class AppKhojiAccessibilityService : AccessibilityService() {
 
@@ -46,18 +50,19 @@ class AppKhojiAccessibilityService : AccessibilityService() {
     private val uiChangeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 32)
 
     private var diagnosticsOverlay: DiagnosticsOverlayController? = null
+    private var floatingBubble: FloatingBubbleController? = null
     private var highlightOverlay: HighlightOverlayController? = null
     private var statusOverlay: StatusOverlayController? = null
-    private var activeFindJob: Job? = null
+    private var activeJob: Job? = null
 
     @Volatile
-    private var findCancelled: Boolean = false
+    private var operationCancelled: Boolean = false
 
     @Volatile
-    private var isFinding: Boolean = false
+    private var isOperating: Boolean = false
 
     @Volatile
-    private var hasEnteredLauncherDuringFind: Boolean = false
+    private var hasEnteredLauncherDuringOp: Boolean = false
 
     @Volatile
     private var lastActivePackage: String? = null
@@ -67,6 +72,12 @@ class AppKhojiAccessibilityService : AccessibilityService() {
 
     @Volatile
     private var currentCaptureTag: String = "home"
+
+    @Volatile
+    private var currentSwipeSpeedMs: Long = 260L
+
+    @Volatile
+    private var currentHighlightSeconds: Int = AppInfoConstants.DEFAULT_HIGHLIGHT_DURATION_SECONDS
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -89,6 +100,12 @@ class AppKhojiAccessibilityService : AccessibilityService() {
             service = this,
             onCaptureRequested = { performDiagnosticsCapture() },
         )
+        floatingBubble = FloatingBubbleController(
+            service = this,
+            onPositionChanged = { onRight, yFrac ->
+                serviceScope.launch { container.preferences.setBubblePosition(onRight, yFrac) }
+            },
+        )
         highlightOverlay = HighlightOverlayController(this)
         statusOverlay = StatusOverlayController(this)
 
@@ -99,11 +116,22 @@ class AppKhojiAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             container.preferences.state.collectLatest { prefs ->
                 currentCaptureTag = prefs.nextCaptureTag
-                val overlay = diagnosticsOverlay ?: return@collectLatest
-                if (prefs.diagnosticsOverlayEnabled && !isFinding) {
-                    overlay.show(currentCaptureTag)
-                } else {
-                    overlay.hide()
+                currentSwipeSpeedMs = prefs.swipeSpeedMs
+                currentHighlightSeconds = prefs.highlightDurationSeconds
+
+                diagnosticsOverlay?.let { overlay ->
+                    if (prefs.diagnosticsOverlayEnabled && !isOperating) {
+                        overlay.show(currentCaptureTag)
+                    } else {
+                        overlay.hide()
+                    }
+                }
+                floatingBubble?.let { bubble ->
+                    if (prefs.bubbleEnabled && !isOperating) {
+                        bubble.show(prefs.bubbleOnRightEdge, prefs.bubbleYFraction)
+                    } else {
+                        bubble.hide()
+                    }
                 }
             }
         }
@@ -123,7 +151,6 @@ class AppKhojiAccessibilityService : AccessibilityService() {
                     lastActivePackage = pkg
                     lastActiveClass = event.className?.toString()
 
-                    // Dismiss highlight automatically when user opens another app!
                     if (highlightOverlay?.isShowing == true &&
                         !AppInfoConstants.isSupportedLauncher(pkg) &&
                         pkg != "com.android.systemui"
@@ -131,19 +158,18 @@ class AppKhojiAccessibilityService : AccessibilityService() {
                         highlightOverlay?.hide()
                     }
 
-                    if (isFinding) {
+                    if (isOperating) {
                         if (AppInfoConstants.isSupportedLauncher(pkg)) {
-                            hasEnteredLauncherDuringFind = true
+                            hasEnteredLauncherDuringOp = true
                         } else if (isInCallOrRinging()) {
                             cancelActiveOperation("call")
                         } else if (
-                            hasEnteredLauncherDuringFind &&
+                            hasEnteredLauncherDuringOp &&
                             !AppInfoConstants.isAppVaultPackage(pkg) &&
                             pkg != "com.android.systemui" &&
                             pkg != "android" &&
                             isAnotherFullScreenAppActive(pkg)
                         ) {
-                            // User switched away from the launcher mid-search — cancel cleanly.
                             cancelActiveOperation("left_launcher")
                         }
                     }
@@ -185,20 +211,21 @@ class AppKhojiAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Single operation at a time: cancel previous find and hide old highlight.
         cancelActiveOperation("replaced")
         highlightOverlay?.hide()
         diagnosticsOverlay?.hide()
+        floatingBubble?.hide()
 
-        findCancelled = false
-        isFinding = true
-        hasEnteredLauncherDuringFind = false
+        operationCancelled = false
+        isOperating = true
+        hasEnteredLauncherDuringOp = false
 
         val container = (application as AppKhojiApp).container
         val driver = AccessibilityLauncherDriver(
             service = this,
             uiChangeEvents = uiChangeEvents,
-            isCancelledProvider = { findCancelled || isInCallOrRinging() },
+            isCancelledProvider = { operationCancelled || isInCallOrRinging() },
+            swipeDurationMs = currentSwipeSpeedMs,
         )
 
         statusOverlay?.showProgress(
@@ -206,7 +233,7 @@ class AppKhojiAccessibilityService : AccessibilityService() {
             onCancel = { cancelActiveOperation("user") },
         )
 
-        activeFindJob = serviceScope.launch {
+        activeJob = serviceScope.launch {
             val machine = NavigatorStateMachine(
                 driver = driver,
                 onProgress = { progress ->
@@ -236,10 +263,12 @@ class AppKhojiAccessibilityService : AccessibilityService() {
                 FindOutcome.LauncherUnavailable
             }
 
-            isFinding = false
+            isOperating = false
+            _isScanning.value = false
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Find outcome: ${outcome.javaClass.simpleName}")
             }
+
             when (outcome) {
                 is FindOutcome.Found -> {
                     statusOverlay?.hide()
@@ -250,7 +279,7 @@ class AppKhojiAccessibilityService : AccessibilityService() {
                     highlightOverlay?.show(
                         targetBounds = outcome.highlightBounds,
                         labelText = label,
-                        durationSeconds = AppInfoConstants.DEFAULT_HIGHLIGHT_DURATION_SECONDS,
+                        durationSeconds = currentHighlightSeconds,
                         isApproximate = outcome.isApproximate,
                     )
                 }
@@ -268,10 +297,7 @@ class AppKhojiAccessibilityService : AccessibilityService() {
                     )
                 }
 
-                is FindOutcome.Cancelled -> {
-                    statusOverlay?.hide()
-                }
-
+                is FindOutcome.Cancelled -> statusOverlay?.hide()
                 FindOutcome.LauncherUnavailable -> {
                     statusOverlay?.showBriefMessage(getString(R.string.find_launcher_unavailable))
                 }
@@ -279,15 +305,89 @@ class AppKhojiAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun startAutoScan(
+        gridRows: Int,
+        gridColumns: Int,
+        onComplete: (ScanReviewResult) -> Unit = {},
+    ) {
+        if (isInCallOrRinging()) {
+            statusOverlay?.showBriefMessage(getString(R.string.find_cancelled_call))
+            return
+        }
+
+        cancelActiveOperation("replaced_scan")
+        highlightOverlay?.hide()
+        diagnosticsOverlay?.hide()
+        floatingBubble?.hide()
+
+        operationCancelled = false
+        isOperating = true
+        _isScanning.value = true
+        hasEnteredLauncherDuringOp = false
+
+        val container = (application as AppKhojiApp).container
+        val driver = AccessibilityLauncherDriver(
+            service = this,
+            uiChangeEvents = uiChangeEvents,
+            isCancelledProvider = { operationCancelled || isInCallOrRinging() },
+            swipeDurationMs = currentSwipeSpeedMs,
+        )
+
+        statusOverlay?.showProgress(getString(R.string.scan_progress_start)) {
+            cancelActiveOperation("user_scan")
+        }
+
+        activeJob = serviceScope.launch {
+            val apps = container.appRepository.getAllEntities()
+            val existing = container.appRepository.getAllLocations()
+            val scanner = AutoScannerStateMachine(
+                driver = driver,
+                installedApps = apps,
+                existingLocations = existing,
+                gridRows = gridRows,
+                gridColumns = gridColumns,
+                onProgress = { progress ->
+                    val text = when (progress) {
+                        ScanProgress.Starting -> getString(R.string.scan_progress_start)
+                        is ScanProgress.ScanningPage -> getString(
+                            R.string.scan_progress_page,
+                            progress.current,
+                            progress.total?.toString() ?: "?",
+                            progress.foundSoFar,
+                        )
+                        is ScanProgress.ScanningFolder -> getString(
+                            R.string.scan_progress_folder,
+                            progress.folderName,
+                            progress.page,
+                        )
+                    }
+                    statusOverlay?.showProgress(text) { cancelActiveOperation("user_scan") }
+                },
+            )
+
+            val review = try {
+                scanner.scan()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                ScanReviewResult(System.currentTimeMillis(), 0, 0, emptyList(), emptyList(), apps, cancelled = true)
+            }
+
+            isOperating = false
+            _isScanning.value = false
+            _lastScanReview.value = review
+            statusOverlay?.hide()
+            onComplete(review)
+        }
+    }
+
     private suspend fun persistDiscoveredLocation(
-        container: com.akash.appkhoji.data.AppContainer,
+        container: AppContainer,
         location: AppLocationEntity,
     ) = withContext(Dispatchers.IO) {
         val dao = container.database.locationDao()
         val existing = dao.getForApp(location.packageName, location.userSerial)
-        // Never silently overwrite MANUAL entries.
-        val hasMatchingManual = existing.any { it.source == LocationSource.MANUAL }
-        if (hasMatchingManual) return@withContext
+        if (existing.any { it.source == LocationSource.MANUAL }) return@withContext
 
         val staleScanIds = existing
             .filter {
@@ -316,11 +416,12 @@ class AppKhojiAccessibilityService : AccessibilityService() {
     }
 
     fun cancelActiveOperation(reason: String) {
-        findCancelled = true
-        isFinding = false
-        hasEnteredLauncherDuringFind = false
-        activeFindJob?.cancel()
-        activeFindJob = null
+        operationCancelled = true
+        isOperating = false
+        _isScanning.value = false
+        hasEnteredLauncherDuringOp = false
+        activeJob?.cancel()
+        activeJob = null
         statusOverlay?.hide()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "Cancelled active op: $reason")
@@ -389,6 +490,8 @@ class AppKhojiAccessibilityService : AccessibilityService() {
         statusOverlay = null
         diagnosticsOverlay?.hide()
         diagnosticsOverlay = null
+        floatingBubble?.hide()
+        floatingBubble = null
         val _ = runCatching { unregisterReceiver(screenOffReceiver) }
         _isConnected.value = false
         instanceRef = null
@@ -407,6 +510,12 @@ class AppKhojiAccessibilityService : AccessibilityService() {
 
         private val _isConnected = MutableStateFlow(false)
         val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+        private val _isScanning = MutableStateFlow(false)
+        val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+        private val _lastScanReview = MutableStateFlow<ScanReviewResult?>(null)
+        val lastScanReview: StateFlow<ScanReviewResult?> = _lastScanReview.asStateFlow()
 
         fun activeInstance(): AppKhojiAccessibilityService? = instanceRef?.get()
     }

@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">অ্যাপখোঁজি</string>
+    <string name="app_name">Appsearch</string>
     <string name="app_subtitle">শাওমি ফোনে যেকোনো অ্যাপ মুহূর্তে খুঁজে বের করুন</string>
     <string name="version_label">সংস্করণ %1$s</string>
 
     <!-- Accessibility service metadata -->
-    <string name="accessibility_service_label">অ্যাপখোঁজি (AppKhoji)</string>
+    <string name="accessibility_service_label">Appsearch</string>
     <string name="accessibility_service_description">হোম স্ক্রিন, ফোল্ডার ও অ্যাপ ড্রয়ারে ইনস্টল করা অ্যাপ খুঁজে বের করে হাইলাইট করতে এবং অটো-স্ক্যান করতে ব্যবহৃত হয়। কোনো ডেটা ফোনের বাইরে পাঠানো হয় না।</string>
+
+    <!-- Entry points -->
+    <string name="widget_search_hint">Appsearch · অ্যাপ খুঁজুন…</string>
+    <string name="tile_search_label">Appsearch</string>
 
     <!-- Common -->
     <string name="action_back">ফিরে যান</string>
@@ -26,7 +30,7 @@
 
     <!-- Service status banner -->
     <string name="banner_service_disabled_title">অ্যাক্সেসিবিলিটি সার্ভিস বন্ধ আছে</string>
-    <string name="banner_service_disabled_body">অ্যাপ খুঁজে বের করতে ও ডায়াগনস্টিক ক্যাপচার করতে সার্ভিসটি চালু করুন।</string>
+    <string name="banner_service_disabled_body">অ্যাপ খুঁজে বের করতে ও স্ক্যান করতে সার্ভিসটি চালু করুন।</string>
     <string name="banner_service_killed_title">সার্ভিসটি সিস্টেম বন্ধ করে দিয়েছে</string>
     <string name="banner_service_killed_body">সেটিংসে চালু থাকলেও সার্ভিসটি সংযুক্ত নেই। অ্যাক্সেসিবিলিটি পেজে গিয়ে বন্ধ করে আবার চালু করুন এবং অটোস্টার্ট/ব্যাটারি সেটিংস চেক করুন।</string>
 
@@ -40,6 +44,11 @@
     <string name="home_action_edit_aliases">নাম/উপনাম সম্পাদনা</string>
     <string name="home_nav_onboarding">সেটআপ</string>
     <string name="home_nav_diagnostics">ডায়াগনস্টিক্স</string>
+    <string name="home_nav_scan">অটো স্ক্যান</string>
+    <string name="home_nav_apps">সব অ্যাপ</string>
+    <string name="home_nav_editor">ম্যানুয়াল এডিটর</string>
+    <string name="home_nav_io">JSON / AI</string>
+    <string name="home_nav_settings">সেটিংস</string>
     <string name="home_dual_badge">ডুয়াল</string>
     <string name="home_empty_title">কোনো অ্যাপ পাওয়া যায়নি</string>
     <string name="home_empty_body">“%1$s” এর সাথে মিলে এমন কোনো অ্যাপ নেই। অন্য বানানে বা উপনাম যোগ করে চেষ্টা করুন।</string>
@@ -74,33 +83,109 @@
     <string name="alias_dialog_add">যোগ</string>
     <string name="alias_dialog_saved">উপনাম সংরক্ষণ হয়েছে</string>
 
+    <!-- Auto scan & review -->
+    <string name="scan_title">অটো স্ক্যান ও রিভিউ</string>
+    <string name="scan_card_title">সব পেজ ও ফোল্ডার স্ক্যান করুন</string>
+    <string name="scan_card_desc">সব হোম পেজ, ডক ও ফোল্ডার ঘুরে অ্যাপের অবস্থান সংগ্রহ করবে। কোনো অ্যাপ চালু করবে না এবং MANUAL এন্ট্রি ওভাররাইট করবে না।</string>
+    <string name="scan_action_start">স্ক্যান শুরু করুন</string>
+    <string name="scan_action_save">ফলাফল সেভ করুন</string>
+    <string name="scan_progress_start">স্ক্যান শুরু হচ্ছে…</string>
+    <string name="scan_progress_page">স্ক্যান: পেজ %1$d/%2$s (%3$dটি পাওয়া)</string>
+    <string name="scan_progress_folder">ফোল্ডার স্ক্যান: %1$s (পেজ %2$d)</string>
+    <string name="scan_summary_line">%1$dটি পেজ · %2$dটি ফোল্ডার · %3$dটি অ্যাপ মিলেছে</string>
+    <string name="scan_tab_found">পাওয়া (%1$d)</string>
+    <string name="scan_tab_unmatched">অমিলা (%1$d)</string>
+    <string name="scan_tab_missing">মিসিং (%1$d)</string>
+    <string name="scan_kept_manual">MANUAL রাখা হয়েছে</string>
+    <string name="scan_saved_toast">স্ক্যান ফলাফল সংরক্ষণ হয়েছে</string>
+
+    <!-- All apps screen -->
+    <string name="all_apps_title">সব অ্যাপ ও অবস্থান (%1$d)</string>
+    <string name="all_apps_no_location">অবস্থান এখনো সেভ হয়নি</string>
+
+    <!-- Manual editor -->
+    <string name="editor_title">ম্যানুয়াল লোকেশন এডিটর</string>
+    <string name="editor_selected_app">অ্যাপ: %1$s</string>
+    <string name="editor_filter_apps">অ্যাপের নাম লিখে খুঁজুন…</string>
+    <string name="area_home">হোম</string>
+    <string name="area_dock">ডক</string>
+    <string name="area_drawer">ড্রয়ার</string>
+    <string name="editor_page_label">পেজ:</string>
+    <string name="editor_grid_hint">গ্রিডে সেল ট্যাপ করুন (রো %1$d, কলাম %2$d)</string>
+    <string name="editor_folder_label">ফোল্ডারের নাম (ঐচ্ছিক)</string>
+    <string name="editor_folder_page_label">ফোল্ডার পেজ:</string>
+    <string name="editor_save_manual">MANUAL হিসেবে সেভ করুন</string>
+    <string name="editor_existing_locations">সংরক্ষিত অবস্থানসমূহ</string>
+    <string name="editor_saved_toast">ম্যানুয়াল অবস্থান সেভ হয়েছে</string>
+
+    <!-- JSON Import/Export & AI Prompt -->
+    <string name="io_title">JSON ইমপোর্ট / এক্সপোর্ট ও AI</string>
+    <string name="io_ai_title">AI প্রম্পট কপি করুন</string>
+    <string name="io_ai_privacy_warning">সতর্কতা: কোনো AI টুলে স্ক্রিনশট পাঠানোর আগে ব্যক্তিগত নোটিফিকেশন বা উইজেট লুকিয়ে নিন।</string>
+    <string name="io_copy_ai_prompt">Copy AI prompt</string>
+    <string name="io_ai_copied">AI প্রম্পট ক্লিপবোর্ডে কপি হয়েছে</string>
+    <string name="io_export_title">এক্সপোর্ট / শেয়ার (%1$dটি অবস্থান)</string>
+    <string name="io_export_button">JSON এক্সপোর্ট</string>
+    <string name="io_export_success">JSON ফাইল সংরক্ষণ হয়েছে</string>
+    <string name="io_export_failed">এক্সপোর্ট ব্যর্থ হয়েছে</string>
+    <string name="io_share_chooser">JSON অবস্থান শেয়ার করুন</string>
+    <string name="io_import_title">JSON ইমপোর্ট করুন</string>
+    <string name="io_pick_file">ফাইল বাছুন</string>
+    <string name="io_paste_clipboard">ক্লিপবোর্ড পেস্ট</string>
+    <string name="io_json_input_label">JSON টেক্সট</string>
+    <string name="io_preview_button">প্রিভিউ দেখুন</string>
+    <string name="io_import_read_failed">ফাইল পড়া যায়নি</string>
+    <string name="io_preview_title">ইমপোর্ট প্রিভিউ (%1$d)</string>
+    <string name="io_unmatched">মেলেনি</string>
+    <string name="io_fuzzy_confirm">আনুমানিক মিল — যাচাই করুন</string>
+    <string name="io_merge_button">Merge (যুক্ত)</string>
+    <string name="io_replace_button">Replace (প্রতিস্থাপন)</string>
+    <string name="io_imported_count">%1$dটি অবস্থান ইমপোর্ট হয়েছে</string>
+
+    <!-- Settings -->
+    <string name="settings_title">সেটিংস</string>
+    <string name="settings_bubble_title">ফ্লোটিং সার্চ বাবল</string>
+    <string name="settings_bubble_desc">স্ক্রিনের পাশে ছোট সার্চ বাবল ভাসবে (স্ক্যান/খোঁজার সময় লুকানো থাকে)</string>
+    <string name="settings_swipe_speed">সোয়াইপ স্পিড</string>
+    <string name="settings_speed_fast">দ্রুত</string>
+    <string name="settings_speed_normal">স্বাভাবিক</string>
+    <string name="settings_speed_slow">ধীর</string>
+    <string name="settings_highlight_duration">হাইলাইট সময়কাল</string>
+    <string name="settings_seconds">%1$d সে.</string>
+    <string name="settings_grid_title">হোম গ্রিড সেটিংস</string>
+    <string name="settings_drawer_enabled">অ্যাপ ড্রয়ার চালু আছে</string>
+    <string name="settings_language">ভাষা (Language)</string>
+    <string name="settings_lang_bn">বাংলা</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_system">সিস্টেম</string>
+    <string name="settings_tools_title">টুলস ও ডেটা</string>
+    <string name="settings_clear_locations">শুধু অবস্থান মুছুন</string>
+    <string name="settings_clear_all">সব ডেটা মুছে ফেলুন</string>
+    <string name="settings_clear_confirm_title">সব ডেটা মুছে ফেলবেন?</string>
+    <string name="settings_clear_confirm_body">সব সংরক্ষিত অবস্থান, কাস্টম উপনাম ও সেটিংস মুছে যাবে।</string>
+    <string name="settings_cleared_toast">ডেটা মুছে ফেলা হয়েছে</string>
+
     <!-- Onboarding screen -->
     <string name="onboarding_title">সেটআপ চেকলিস্ট</string>
     <string name="onboarding_intro">শাওমি HyperOS / MIUI-তে নির্ভরযোগ্যভাবে কাজ করতে নিচের ৫টি ধাপ সম্পন্ন করুন। প্রতিটি ধাপের পাশে বর্তমান অবস্থা দেখাবে।</string>
-
     <string name="step1_title">১. সম্মতি ও গোপনীয়তা</string>
-    <string name="step1_desc">অ্যাপখোঁজি শুধু লঞ্চারের আইকন, নাম ও অবস্থান পড়বে যাতে আপনার খোঁজা অ্যাপটি দেখাতে পারে। ফোনের কোনো তথ্য, মেসেজ বা পাসওয়ার্ড পড়া বা বাইরে পাঠানো হয় না — অ্যাপে কোনো ইন্টারনেট পারমিশনই নেই।</string>
+    <string name="step1_desc">Appsearch শুধু লঞ্চারের আইকন, নাম ও অবস্থান পড়বে যাতে আপনার খোঁজা অ্যাপটি দেখাতে পারে। ফোনের কোনো তথ্য, মেসেজ বা পাসওয়ার্ড পড়া বা বাইরে পাঠানো হয় না — অ্যাপে কোনো ইন্টারনেট পারমিশনই নেই।</string>
     <string name="step1_accept">আমি বুঝেছি ও সম্মত</string>
-
     <string name="step2_title">২. সীমাবদ্ধ সেটিংসের অনুমতি দিন</string>
     <string name="step2_desc">বাইরে থেকে APK ইনস্টল করলে Android 13+ এ অ্যাক্সেসিবিলিটি লক থাকে। App Info খুলে নিচের বা ডানের মেনু (⋮) থেকে “Allow restricted settings” চালু করুন।</string>
     <string name="step2_button">App Info খুলুন</string>
-
     <string name="step3_title">৩. অ্যাক্সেসিবিলিটি সার্ভিস চালু করুন</string>
-    <string name="step3_desc">Downloaded apps / Installed services থেকে “অ্যাপখোঁজি (AppKhoji)” নির্বাচন করে চালু করুন।</string>
+    <string name="step3_desc">Downloaded apps / Installed services থেকে “Appsearch” নির্বাচন করে চালু করুন।</string>
     <string name="step3_button">Accessibility খুলুন</string>
-
     <string name="step4_title">৪. ব্যাকগ্রাউন্ডে পপ-আপ উইন্ডোর অনুমতি</string>
     <string name="step4_desc">App Info → Other permissions → “Display pop-up windows while running in the background” Always allow করুন। শাওমি ফোনে এটি ছাড়া পপআপ সার্চ ঠিকমতো খোলে না।</string>
     <string name="step4_button">পারমিশন সেটিংস খুলুন</string>
-
     <string name="step5_title">৫. অটোস্টার্ট, ব্যাটারি ও রিসেন্ট লক</string>
-    <string name="step5_desc">সিস্টেম যেন সার্ভিস বন্ধ না করে: (ক) Autostart চালু করুন, (খ) Battery saver → “No restrictions” দিন, (গ) Recents-এ অ্যাপখোঁজি টেনে Lock আইকন দিন।</string>
+    <string name="step5_desc">সিস্টেম যেন সার্ভিস বন্ধ না করে: (ক) Autostart চালু করুন, (খ) Battery saver → “No restrictions” দিন, (গ) Recents-এ Appsearch টেনে Lock আইকন দিন।</string>
     <string name="step5_autostart_button">Autostart খুলুন</string>
     <string name="step5_battery_button">Battery সেটিংস খুলুন</string>
     <string name="step5_battery_status_ok">ব্যাটারি অপটিমাইজেশন বন্ধ আছে</string>
     <string name="step5_battery_status_missing">ব্যাটারি অপটিমাইজেশন চালু আছে (No restrictions দিন)</string>
-
     <string name="intent_fallback_toast">সরাসরি পেজ খোলা যায়নি, App Info খোলা হয়েছে</string>
     <string name="intent_failed_toast">সেটিংস খোলা যায়নি — ম্যানুয়ালি Settings থেকে খুলুন</string>
     <string name="onboarding_all_done_cta">ডায়াগনস্টিক্সে যান</string>
@@ -113,17 +198,14 @@
     <string name="diag_overlay_button">ক্যাপচার · %1$s</string>
     <string name="diag_overlay_saved">সেভ হয়েছে (%1$d)</string>
     <string name="diag_overlay_failed">ক্যাপচার ব্যর্থ</string>
-
     <string name="diag_tag_label">পরবর্তী ক্যাপচারের ট্যাগ নির্বাচন করুন</string>
     <string name="diag_tag_home">হোম (Home)</string>
     <string name="diag_tag_folder">ফোল্ডার</string>
     <string name="diag_tag_large_folder">বড় ফোল্ডার</string>
     <string name="diag_tag_drawer">অ্যাপ ড্রয়ার</string>
     <string name="diag_tag_app_vault">App Vault</string>
-
     <string name="diag_checklist_title">যে ৫টি স্ক্রিন ক্যাপচার করবেন</string>
     <string name="diag_checklist_body">১. সাধারণ হোম স্ক্রিন পেজ (কয়েকটি অ্যাপ ও উইজেটসহ)\n২. একটি সাধারণ ফোল্ডার খোলা অবস্থায়\n৩. একটি বড় ফোল্ডার (Large Folder) থাকা হোম পেজ\n৪. অ্যাপ ড্রয়ার (যদি চালু থাকে)\n৫. App Vault (বাম দিকের সর্বশেষ পেজ)</string>
-
     <string name="diag_saved_title">সংরক্ষিত ডাম্পসমূহ (%1$d)</string>
     <string name="diag_clear_all">সব মুছুন</string>
     <string name="diag_clear_confirm_title">সব ডাম্প মুছে ফেলবেন?</string>
