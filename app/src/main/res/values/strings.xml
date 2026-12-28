@@ -14,6 +14,7 @@
     <string name="action_fix_now">এখনই ঠিক করুন</string>
     <string name="action_close">বন্ধ করুন</string>
     <string name="action_cancel">বাতিল</string>
+    <string name="action_save">সংরক্ষণ</string>
     <string name="action_delete">মুছে ফেলুন</string>
     <string name="action_share">শেয়ার করুন</string>
     <string name="action_confirm_done">আমি চালু করেছি</string>
@@ -29,17 +30,34 @@
     <string name="banner_service_killed_title">সার্ভিসটি সিস্টেম বন্ধ করে দিয়েছে</string>
     <string name="banner_service_killed_body">সেটিংসে চালু থাকলেও সার্ভিসটি সংযুক্ত নেই। অ্যাক্সেসিবিলিটি পেজে গিয়ে বন্ধ করে আবার চালু করুন এবং অটোস্টার্ট/ব্যাটারি সেটিংস চেক করুন।</string>
 
-    <!-- Home screen (Phase 1) -->
-    <string name="home_phase_badge">ফেজ ১ · সেটআপ ও ডায়াগনস্টিক্স</string>
-    <string name="home_status_connected">অ্যাক্সেসিবিলিটি সার্ভিস সক্রিয়</string>
-    <string name="home_status_not_ready">সেটআপ সম্পূর্ণ করুন</string>
-    <string name="home_card_onboarding_title">সেটআপ ও পারমিশন চেকলিস্ট</string>
-    <string name="home_card_onboarding_desc">সম্মতি, সীমাবদ্ধ সেটিংস, অ্যাক্সেসিবিলিটি, ব্যাকগ্রাউন্ড পপ-আপ এবং অটোস্টার্ট/ব্যাটারি সেটিংস</string>
-    <string name="home_card_onboarding_progress">%1$d / %2$d ধাপ সম্পন্ন</string>
-    <string name="home_card_diagnostics_title">ডায়াগনস্টিক্স (নোড ট্রি ক্যাপচার)</string>
-    <string name="home_card_diagnostics_desc">হোম, ফোল্ডার, বড় ফোল্ডার, ড্রয়ার ও App Vault-এর ভিউ ডাম্প সংরক্ষণ করুন</string>
-    <string name="home_card_diagnostics_count">%1$dটি ডাম্প সংরক্ষিত</string>
-    <string name="home_next_phase_note">সার্চ ও হাইলাইট ফিচার ফেজ ২ এবং ফেজ ৩-এ যোগ করা হবে — আগে শাওমি লঞ্চারের ডাম্প যাচাই করা হচ্ছে।</string>
+    <!-- Home / Search screen -->
+    <string name="home_search_placeholder">অ্যাপ খুঁজুন (বাংলা বা English)…</string>
+    <string name="home_clear_search">সার্চ মুছুন</string>
+    <string name="home_app_count_total">মোট %1$dটি অ্যাপ</string>
+    <string name="home_app_count_results">%1$dটি ফলাফল</string>
+    <string name="home_action_open">খুলুন</string>
+    <string name="home_action_where">কোথায়?</string>
+    <string name="home_action_edit_aliases">নাম/উপনাম সম্পাদনা</string>
+    <string name="home_nav_onboarding">সেটআপ</string>
+    <string name="home_nav_diagnostics">ডায়াগনস্টিক্স</string>
+    <string name="home_dual_badge">ডুয়াল</string>
+    <string name="home_empty_title">কোনো অ্যাপ পাওয়া যায়নি</string>
+    <string name="home_empty_body">“%1$s” এর সাথে মিলে এমন কোনো অ্যাপ নেই। অন্য বানানে বা উপনাম যোগ করে চেষ্টা করুন।</string>
+    <string name="home_loading">অ্যাপ তালিকা লোড হচ্ছে…</string>
+    <string name="home_launch_failed">“%1$s” খোলা যায়নি।</string>
+    <string name="home_locate_phase3_note">“%1$s” হাইলাইট করে দেখানোর ফিচারটি ফেজ ৩-এ যুক্ত হবে।</string>
+    <string name="home_match_alias">উপনাম মিল</string>
+    <string name="home_match_fuzzy">কাছাকাছি মিল</string>
+    <string name="home_match_initials">আদ্যক্ষর মিল</string>
+    <string name="home_match_translit">বাংলা উচ্চারণ মিল</string>
+    <string name="home_aliases_preview">উপনাম: %1$s</string>
+
+    <!-- Alias editor dialog -->
+    <string name="alias_dialog_title">উপনাম সম্পাদনা</string>
+    <string name="alias_dialog_subtitle">%1$s-এর জন্য বাংলা বা ইংরেজি ডাকনাম যোগ করুন (যেমন: বিকাশ, bk, গান)</string>
+    <string name="alias_dialog_hint">নতুন উপনাম লিখুন…</string>
+    <string name="alias_dialog_add">যোগ</string>
+    <string name="alias_dialog_saved">উপনাম সংরক্ষণ হয়েছে</string>
 
     <!-- Onboarding screen -->
     <string name="onboarding_title">সেটআপ চেকলিস্ট</string>

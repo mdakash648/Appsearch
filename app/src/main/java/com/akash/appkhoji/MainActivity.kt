@@ -17,6 +17,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -24,6 +25,7 @@ import com.akash.appkhoji.data.AppContainer
 import com.akash.appkhoji.data.prefs.AppPrefsState
 import com.akash.appkhoji.ui.diagnostics.DiagnosticsScreen
 import com.akash.appkhoji.ui.home.HomeScreen
+import com.akash.appkhoji.ui.home.HomeViewModel
 import com.akash.appkhoji.ui.navigation.AppRoutes
 import com.akash.appkhoji.ui.onboarding.OnboardingScreen
 import com.akash.appkhoji.ui.theme.AppKhojiTheme
@@ -51,9 +53,14 @@ private fun AppKhojiNavHost(container: AppContainer) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    val homeViewModel: HomeViewModel = viewModel(
+        factory = HomeViewModel.Factory(container.appRepository),
+    )
+
     val prefs by container.preferences.state.collectAsState(initial = AppPrefsState())
     val health by container.accessibilityStatusMonitor.health.collectAsState()
     val dumps by container.dumpRepository.dumps.collectAsState()
+    val homeState by homeViewModel.uiState.collectAsState()
 
     var isIgnoringBattery by remember {
         mutableStateOf(container.accessibilityStatusMonitor.isIgnoringBatteryOptimizations())
@@ -67,6 +74,7 @@ private fun AppKhojiNavHost(container: AppContainer) {
 
     LaunchedEffect(Unit) {
         container.dumpRepository.refresh()
+        homeViewModel.syncApps()
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -76,6 +84,7 @@ private fun AppKhojiNavHost(container: AppContainer) {
                 isIgnoringBattery = container.accessibilityStatusMonitor.isIgnoringBatteryOptimizations()
                 miuiPopupAllowed = container.accessibilityStatusMonitor.checkMiuiBackgroundPopupBestEffort()
                 miuiAutostartAllowed = container.accessibilityStatusMonitor.checkMiuiAutostartBestEffort()
+                homeViewModel.syncApps()
                 scope.launch { container.dumpRepository.refresh() }
             }
         }
@@ -101,11 +110,15 @@ private fun AppKhojiNavHost(container: AppContainer) {
     ) {
         composable(AppRoutes.HOME) {
             HomeScreen(
-                versionName = BuildConfig.VERSION_NAME,
+                uiState = homeState,
                 health = health,
                 completedSteps = completedSteps,
                 totalSteps = 5,
-                dumpCount = dumps.size,
+                iconLoader = container.iconLoader,
+                onQueryChange = homeViewModel::onQueryChange,
+                onClearQuery = homeViewModel::clearQuery,
+                onOpenApp = homeViewModel::launchApp,
+                onSaveAliases = homeViewModel::saveAliases,
                 onOpenOnboarding = { navController.navigate(AppRoutes.ONBOARDING) },
                 onOpenDiagnostics = { navController.navigate(AppRoutes.DIAGNOSTICS) },
             )

@@ -118,7 +118,7 @@ class DiagnosticsOverlayController(
                             (32 * density).toInt(),
                             (dm.heightPixels - container.height - (32 * density).toInt()).coerceAtLeast(0),
                         )
-                        runCatching { windowManager.updateViewLayout(container, params) }
+                        val _ = runCatching { windowManager.updateViewLayout(container, params) }
                     }
                     true
                 }
@@ -179,7 +179,7 @@ class DiagnosticsOverlayController(
         resetLabelRunnable?.let { mainHandler.removeCallbacks(it) }
         resetLabelRunnable = null
         val view = rootView ?: return
-        runCatching { windowManager.removeView(view) }
+        val _ = runCatching { windowManager.removeView(view) }
         rootView = null
         labelView = null
         layoutParams = null

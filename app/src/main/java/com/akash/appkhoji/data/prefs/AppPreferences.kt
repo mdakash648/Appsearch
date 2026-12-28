@@ -5,8 +5,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.akash.appkhoji.domain.model.AppInfoConstants
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -21,6 +23,9 @@ data class AppPrefsState(
     val autostartBatteryLockConfirmed: Boolean = false,
     val diagnosticsOverlayEnabled: Boolean = false,
     val nextCaptureTag: String = "home",
+    val gridRows: Int = AppInfoConstants.DEFAULT_GRID_ROWS,
+    val gridColumns: Int = AppInfoConstants.DEFAULT_GRID_COLUMNS,
+    val drawerEnabled: Boolean = false,
 )
 
 class AppPreferences(private val context: Context) {
@@ -32,6 +37,9 @@ class AppPreferences(private val context: Context) {
         val AUTOSTART_BATTERY_LOCK_CONFIRMED = booleanPreferencesKey("autostart_battery_lock_confirmed")
         val DIAGNOSTICS_OVERLAY_ENABLED = booleanPreferencesKey("diagnostics_overlay_enabled")
         val NEXT_CAPTURE_TAG = stringPreferencesKey("next_capture_tag")
+        val GRID_ROWS = intPreferencesKey("grid_rows")
+        val GRID_COLUMNS = intPreferencesKey("grid_columns")
+        val DRAWER_ENABLED = booleanPreferencesKey("drawer_enabled")
     }
 
     val state: Flow<AppPrefsState> = context.appKhojiDataStore.data.map { prefs ->
@@ -42,6 +50,9 @@ class AppPreferences(private val context: Context) {
             autostartBatteryLockConfirmed = prefs[Keys.AUTOSTART_BATTERY_LOCK_CONFIRMED] ?: false,
             diagnosticsOverlayEnabled = prefs[Keys.DIAGNOSTICS_OVERLAY_ENABLED] ?: false,
             nextCaptureTag = prefs[Keys.NEXT_CAPTURE_TAG] ?: "home",
+            gridRows = prefs[Keys.GRID_ROWS] ?: AppInfoConstants.DEFAULT_GRID_ROWS,
+            gridColumns = prefs[Keys.GRID_COLUMNS] ?: AppInfoConstants.DEFAULT_GRID_COLUMNS,
+            drawerEnabled = prefs[Keys.DRAWER_ENABLED] ?: false,
         )
     }
 

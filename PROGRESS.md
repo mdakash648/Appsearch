@@ -65,13 +65,23 @@ Status: **Completed (installed & launched on `1f1c4caf`; waiting for user to cap
   - Duplicate app labels also confirmed on Page 6 (`Daily Deeds` ×2).
 - **App Drawer & App Vault:** User does not enable either (Classic home screen mode).
 
-### Status
-Phase 1 is **COMPLETE** and verified on real hardware. Ready for Phase 2 upon user confirmation.
+## Phase 2 — App list, search, open
+Status: **Completed (installed & launched on `1f1c4caf`; ready for user test)**
+
+### Completed in Phase 2
+- **Room DB (`AppKhojiDatabase` v1):** `installed_apps` (composite PK `packageName`, `activity`, `userSerial` for dual apps & same-named apps) + `app_locations` (multiple locations per app, 1-based `page`/`row`/`column`, `area = HOME|DOCK|DRAWER`, `source = SCAN|JSON|MANUAL`, `confirmed`). Added grid settings defaults (`rows=6`, `columns=4`, `drawerEnabled=false`) in DataStore.
+- **Installed app sync (`InstalledAppsRepository`):** Discovers launchable apps across all user profiles (including Dual Apps) via `LauncherApps` + `UserManager`, auto-refreshes via `LauncherApps.Callback` on install/uninstall/update and on app start/resume, preserves user aliases & `lastUsedAt`, launches apps directly.
+- **Runtime icon loader (`AppIconLoader`):** Async off-main-thread icon loader with bounded `LruCache` and Dual App badging.
+- **Offline Bangla & fuzzy search (`AppSearchEngine`, `BanglaTransliterator`, `BuiltInBanglaAliases`):** Exact, prefix, word-prefix, initials, substring, built-in Bangla aliases (বিকাশ, নগদ, ইউটিউব, ফেসবুক, হোয়াটসঅ্যাপ, ঘড়ি, etc.), Bangla→Latin phonetic transliteration (`্যা→a`, `ngk→nk`, `tt→t`), user-editable aliases, Levenshtein typo tolerance, and recency tie-breaking.
+- **Home/Search UI (`HomeScreen`, `HomeViewModel`, `AliasEditorDialog`):** Google-style rounded instant search bar, runtime icons, Dual/match badges, **Open** & **Where?** actions (Where shows Phase 3 placeholder snackbar), edit-aliases dialog, quick Setup/Diagnostics top-bar icons, service status banner.
+- **Warnings cleaned:** Removed `runCatching` unused-result warnings in `DiagnosticsOverlayController` & `InstalledAppsRepository`.
+- **Verified:**
+  - `.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon`: **BUILD SUCCESSFUL** (14/14 unit tests passed, 0 compiler warnings).
+  - Merged manifest: zero forbidden permissions (`INTERNET`, `QUERY_ALL_PACKAGES`, `SYSTEM_ALERT_WINDOW`).
+  - Installed & launched on `1f1c4caf` (`pidof com.akash.appkhoji` = `27749`, zero crashes).
 
 ### Next Phases
-- Review real dumps from Redmi Turbo 3 (Home, Folder, Large Folder, Drawer, App Vault) before starting Phase 2.
-- Phase 2: App list, search, open
-- Phase 3: Navigator, find flow, highlight overlay
+- Phase 3: Navigator, find flow, highlight overlay (using verified HyperOS 3 `com.miui.home` view IDs & bounds)
 - Phase 4: Auto scan and review
 - Phase 5: Manual editor, JSON import/export, AI prompt
 - Phase 6: Floating bubble, home widget, Quick Settings tile
