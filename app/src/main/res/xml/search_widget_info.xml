@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:initialLayout="@layout/widget_search_bar"
-    android:minHeight="40dp"
-    android:minResizeHeight="40dp"
+    android:initialLayout="@layout/widget_search_compact"
+    android:minHeight="36dp"
+    android:minResizeHeight="36dp"
     android:minResizeWidth="40dp"
     android:minWidth="40dp"
     android:resizeMode="horizontal|vertical"

@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.widget.RemoteViews
 import com.akash.appkhoji.R
 import com.akash.appkhoji.ui.popup.SearchPopupActivity
@@ -51,17 +50,21 @@ class SearchWidgetProvider : AppWidgetProvider() {
         )
 
         val minWidthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
-        val showLabel = minWidthDp >= WIDE_BAR_THRESHOLD_DP
+        val layoutRes = if (minWidthDp >= WIDE_BAR_THRESHOLD_DP) {
+            // 2+ cells wide: sleek, shorter pill search bar (38dp tall, vertically centered).
+            R.layout.widget_search_bar
+        } else {
+            // 1 cell wide: full-height compact square/pill icon.
+            R.layout.widget_search_compact
+        }
 
-        val views = RemoteViews(context.packageName, R.layout.widget_search_bar).apply {
+        val views = RemoteViews(context.packageName, layoutRes).apply {
             setOnClickPendingIntent(R.id.widget_search_root, pendingIntent)
-            setViewVisibility(R.id.widget_search_text, if (showLabel) View.VISIBLE else View.GONE)
         }
         appWidgetManager.updateAppWidget(widgetId, views)
     }
 
     companion object {
-        // Show text bar when resized to ~2+ cells wide; compact centered icon at 1x1 cell size.
         private const val WIDE_BAR_THRESHOLD_DP = 115
     }
 }
