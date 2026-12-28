@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import com.akash.appkhoji.AppKhojiApp
 import com.akash.appkhoji.BuildConfig
 import com.akash.appkhoji.R
@@ -19,6 +20,7 @@ import com.akash.appkhoji.domain.launcher.FindProgress
 import com.akash.appkhoji.domain.launcher.FindRequest
 import com.akash.appkhoji.domain.launcher.NavigatorStateMachine
 import com.akash.appkhoji.domain.model.AppInfoConstants
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -132,15 +134,17 @@ class AppKhojiAccessibilityService : AccessibilityService() {
                     if (isFinding) {
                         if (AppInfoConstants.isSupportedLauncher(pkg)) {
                             hasEnteredLauncherDuringFind = true
+                        } else if (isInCallOrRinging()) {
+                            cancelActiveOperation("call")
                         } else if (
                             hasEnteredLauncherDuringFind &&
                             !AppInfoConstants.isAppVaultPackage(pkg) &&
-                            pkg != "com.android.systemui"
+                            pkg != "com.android.systemui" &&
+                            pkg != "android" &&
+                            isAnotherFullScreenAppActive(pkg)
                         ) {
                             // User switched away from the launcher mid-search — cancel cleanly.
                             cancelActiveOperation("left_launcher")
-                        } else if (isInCallOrRinging()) {
-                            cancelActiveOperation("call")
                         }
                     }
                 }
@@ -221,14 +225,21 @@ class AppKhojiAccessibilityService : AccessibilityService() {
                 },
             )
 
-            val outcome = runCatching { machine.find(request) }.getOrElse {
+            val outcome = try {
+                machine.find(request)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
                 if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "Find failed: ${it.javaClass.simpleName}")
+                    Log.w(TAG, "Find failed: ${t.javaClass.simpleName}")
                 }
                 FindOutcome.LauncherUnavailable
             }
 
             isFinding = false
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Find outcome: ${outcome.javaClass.simpleName}")
+            }
             when (outcome) {
                 is FindOutcome.Found -> {
                     statusOverlay?.hide()
@@ -314,6 +325,23 @@ class AppKhojiAccessibilityService : AccessibilityService() {
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "Cancelled active op: $reason")
         }
+    }
+
+    private fun isAnotherFullScreenAppActive(eventPkg: String): Boolean {
+        val ownPkg = packageName
+        return runCatching {
+            windows.any { w ->
+                w.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+                    w.isActive &&
+                    runCatching { w.root?.packageName?.toString() }.getOrNull().let { activePkg ->
+                        activePkg != null &&
+                            activePkg == eventPkg &&
+                            activePkg != ownPkg &&
+                            !AppInfoConstants.isSupportedLauncher(activePkg) &&
+                            !AppInfoConstants.isAppVaultPackage(activePkg)
+                    }
+            }
+        }.getOrDefault(false)
     }
 
     private fun isInCallOrRinging(): Boolean {

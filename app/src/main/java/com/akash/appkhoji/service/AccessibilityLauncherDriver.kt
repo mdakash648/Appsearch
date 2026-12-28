@@ -8,6 +8,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.akash.appkhoji.domain.launcher.LauncherDriver
 import com.akash.appkhoji.domain.launcher.LauncherNode
 import com.akash.appkhoji.domain.launcher.LauncherSnapshot
@@ -70,12 +71,22 @@ class AccessibilityLauncherDriver(
         val ownPkg = service.packageName
         val windows = runCatching { service.windows }.getOrNull().orEmpty()
 
-        // Prefer the active supported launcher window (skipping SystemUI & our own overlays).
-        val appWindow = windows.firstOrNull { w ->
+        // IMPORTANT: On HyperOS 3, com.miui.home ALSO owns a tiny 61px TYPE_SYSTEM gesture-bar window
+        // (id=5144, 1 empty node) that appears BEFORE the real TYPE_APPLICATION launcher window (id=5145).
+        // Always filter for TYPE_APPLICATION and prefer the active / largest-area window!
+        val launcherAppWindows = windows.filter { w ->
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@filter false
             val pkg = runCatching { w.root?.packageName?.toString() }.getOrNull()
             pkg != null && pkg != ownPkg && AppInfoConstants.isSupportedLauncher(pkg)
+        }
+        val appWindow = launcherAppWindows.maxByOrNull { w ->
+            val r = Rect().also { w.getBoundsInScreen(it) }
+            val area = r.width().toLong() * r.height().toLong()
+            (if (w.isActive) 1_000_000_000L else 0L) + area
         } ?: windows.firstOrNull { w ->
-            w.isActive && runCatching { w.root?.packageName?.toString() }.getOrNull() != ownPkg
+            w.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+                w.isActive &&
+                runCatching { w.root?.packageName?.toString() }.getOrNull() != ownPkg
         }
 
         val rootInfo = appWindow?.let { runCatching { it.root }.getOrNull() }

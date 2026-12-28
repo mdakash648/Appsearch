@@ -101,7 +101,7 @@ class NavigatorStateMachine(
         }
 
         // 1. Check immediately visible page & dock first (0 swipes!)
-        checkVisibleAndReturn(request, root0, locationUpdated = false)?.let { return it }
+        checkVisibleAndReturn(request, root0)?.let { return it }
 
         // 2. Try saved locations (if any) before full scan
         val savedHome = request.savedLocations.firstOrNull { it.area != LocationArea.DRAWER }
@@ -110,7 +110,7 @@ class NavigatorStateMachine(
             if (driver.isCancelled) return FindOutcome.Cancelled("user")
             val jumpedRoot = jumped?.root
             if (jumpedRoot != null) {
-                checkVisibleAndReturn(request, jumpedRoot, locationUpdated = false)?.let { return it }
+                checkVisibleAndReturn(request, jumpedRoot)?.let { return it }
                 if (!savedHome.folderName.isNullOrBlank()) {
                     checkFolderByName(request, jumpedRoot, savedHome.folderName, savedHome.page)?.let { return it }
                 }
@@ -125,7 +125,7 @@ class NavigatorStateMachine(
             if (driver.isCancelled) return FindOutcome.Cancelled("user")
             val jumped = navigateToPage(page) ?: continue
             val jRoot = jumped.root ?: continue
-            checkVisibleAndReturn(request, jRoot, locationUpdated = savedHome?.page != page)?.let { return it }
+            checkVisibleAndReturn(request, jRoot)?.let { return it }
         }
 
         // 4. Full sweep: go to page 1, check each page + open every collapsed/large folder!
@@ -152,7 +152,7 @@ class NavigatorStateMachine(
             visitedSignatures.add(sig)
 
             // Check visible icons, dock & large folder mini-icons on this page
-            checkVisibleAndReturn(request, curRoot, locationUpdated = true)?.let { return it }
+            checkVisibleAndReturn(request, curRoot)?.let { return it }
 
             // Check inside collapsed and large folders on this page
             val folders = LauncherTreeParser.listVisibleFolders(curRoot, driver.screenWidth)
@@ -181,7 +181,6 @@ class NavigatorStateMachine(
     private fun checkVisibleAndReturn(
         request: FindRequest,
         root: LauncherNode,
-        locationUpdated: Boolean,
     ): FindOutcome.Found? {
         val match = LauncherTreeParser.findVisibleMatch(root, request.appLabel) ?: return null
         val page = LauncherTreeParser.parsePageIndicator(root)?.currentPage ?: 1
@@ -206,11 +205,18 @@ class NavigatorStateMachine(
             updatedAt = System.currentTimeMillis(),
             confirmed = true,
         )
+        val alreadySavedIdentically = request.savedLocations.any { saved ->
+            saved.area == location.area &&
+                saved.page == location.page &&
+                saved.row == location.row &&
+                saved.column == location.column &&
+                saved.folderName == location.folderName
+        }
         return FindOutcome.Found(
             location = location,
             highlightBounds = match.bounds,
             isApproximate = false,
-            locationUpdated = locationUpdated,
+            locationUpdated = !alreadySavedIdentically,
             wasInLargeFolder = match.isLargeFolderMiniIcon,
         )
     }

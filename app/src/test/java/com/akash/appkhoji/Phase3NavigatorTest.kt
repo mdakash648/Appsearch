@@ -280,6 +280,22 @@ class Phase3NavigatorTest {
     }
 
     @Test
+    fun navigatorSavesLocationOnZeroSwipeDirectHit() = runTest {
+        val fake = FakeLauncherDriver(
+            pages = listOf(
+                makePage(1, listOf("YouTube" to ScreenRect(610, 1810, 896, 2120))),
+            ),
+        )
+        val outcome = NavigatorStateMachine(fake).find(makeRequest("YouTube"))
+        assertTrue(outcome is FindOutcome.Found)
+        val found = outcome as FindOutcome.Found
+        assertTrue(found.locationUpdated)
+        assertEquals(1, found.location.page)
+        assertEquals(6, found.location.row)
+        assertEquals(3, found.location.column)
+    }
+
+    @Test
     fun navigatorRespectsCancellation() = runTest {
         val fake = FakeLauncherDriver(
             pages = listOf(makePage(1, listOf("YouTube" to ScreenRect(610, 1810, 896, 2120)))),

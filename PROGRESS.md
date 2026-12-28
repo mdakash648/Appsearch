@@ -94,10 +94,14 @@ Status: **Completed (installed & launched on `1f1c4caf`; ready for real-device t
   - `HighlightOverlayController`: pulsing ring window (`FLAG_NOT_TOUCHABLE` so it NEVER blocks taps on the icon!) + separate clickable info/close chip (`পেজ X · রো Y · কলাম Z` / `ডক` / `ফোল্ডার` / `আনুমানিক`, auto-dismiss after 8s, on close tap, or on app launch!).
   - `StatusOverlayController`: progress pill with **Cancel** button + Not Found pill with **Open**, **Rescan**, and Close.
 - **Safety & persistence:** Single operation at a time; cancels on user Cancel, leaving launcher, incoming call (`AudioManager.mode`), or `ACTION_SCREEN_OFF`. Persists discovered locations as `SCAN` without overwriting `MANUAL` entries.
+- **Real-device bug fixes (verified via live `adb` logcat on `192.168.0.182:45129`):**
+  - **Root cause of `"not found"` on YouTube:** HyperOS 3 exposes TWO `com.miui.home` windows — a 61px `TYPE_SYSTEM` gesture-pill bar (1 empty node, listed FIRST) and the real `TYPE_APPLICATION` launcher window (465 nodes). `AccessibilityLauncherDriver.currentSnapshot()` now filters strictly for `TYPE_APPLICATION` and selects the active/largest-area window.
+  - Rethrow `CancellationException` instead of swallowing it as `LauncherUnavailable`.
+  - Tightened `left_launcher` check to verify an actual active full-screen non-launcher `TYPE_APPLICATION` window (ignoring transient events from `"android"` / background accessibility tools).
+  - Fixed 0-swipe first-page hits so `locationUpdated = true` when the found location isn't already saved identically in Room.
 - **Verified:**
-  - `.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon`: **BUILD SUCCESSFUL** (21/21 unit tests passed, 0 compiler warnings).
-  - Merged manifest: zero forbidden permissions.
-  - Installed & launched on `1f1c4caf` (`pidof com.akash.appkhoji` = `6678`).
+  - `.\gradlew.bat testDebugUnitTest assembleDebug --no-daemon`: **BUILD SUCCESSFUL** (22/22 unit tests passed, 0 compiler warnings).
+  - Installed on `adb-1f1c4caf-xZDXY9._adb-tls-connect._tcp`; `AppKhojiAccessibilityService` reconnected cleanly (`Accessibility service connected`).
 
 ### Next Phases
 - Phase 4: Auto scan and review
