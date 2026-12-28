@@ -196,16 +196,24 @@ object LauncherTreeParser {
 
     /**
      * Searches ONLY visible nodes in the currently open folder, visible workspace page,
-     * visible large-folder mini icons, and visible dock for the target app label.
+     * visible large-folder mini icons, and visible dock for the best matching target app label.
      */
     fun findVisibleMatch(
         root: LauncherNode,
         targetLabel: String,
-    ): FoundNodeMatch? {
+    ): FoundNodeMatch? = findAllVisibleMatches(root, targetLabel).firstOrNull()
+
+    /**
+     * Returns ALL visible matching icons (supports Dual Apps / same-named duplicates on the same page or folder).
+     */
+    fun findAllVisibleMatches(
+        root: LauncherNode,
+        targetLabel: String,
+    ): List<FoundNodeMatch> {
         if (isFolderOpen(root)) {
             val folderGrid = findFirstById(root, FOLDER_GRID_ID) ?: root
             val folderName = getOpenFolderName(root)
-            return findBestIconInContainer(
+            return findAllIconsInContainer(
                 container = folderGrid,
                 targetLabel = targetLabel,
                 isInDock = false,
@@ -214,29 +222,31 @@ object LauncherTreeParser {
             )
         }
 
-        // 1. Check dock (`hotseat_content_screen`)
+        val matches = mutableListOf<FoundNodeMatch>()
         val hotseat = findFirstById(root, HOTSEAT_ID)
-        val dockMatch = hotseat?.let {
-            findBestIconInContainer(
-                container = it,
-                targetLabel = targetLabel,
-                isInDock = true,
-                isInFolder = false,
-                folderName = null,
+        if (hotseat != null) {
+            matches.addAll(
+                findAllIconsInContainer(
+                    container = hotseat,
+                    targetLabel = targetLabel,
+                    isInDock = true,
+                    isInFolder = false,
+                    folderName = null,
+                ),
             )
         }
-        if (dockMatch != null && dockMatch.exactLabelMatch) return dockMatch
 
-        // 2. Check visible workspace page (including Large Folder mini-icons!)
         val workspace = findFirstById(root, WORKSPACE_ID) ?: root
-        val workspaceMatch = findBestIconInContainer(
-            container = workspace,
-            targetLabel = targetLabel,
-            isInDock = false,
-            isInFolder = false,
-            folderName = null,
+        matches.addAll(
+            findAllIconsInContainer(
+                container = workspace,
+                targetLabel = targetLabel,
+                isInDock = false,
+                isInFolder = false,
+                folderName = null,
+            ),
         )
-        return workspaceMatch ?: dockMatch
+        return matches
     }
 
     /**
@@ -309,15 +319,14 @@ object LauncherTreeParser {
         return folders
     }
 
-    private fun findBestIconInContainer(
+    private fun findAllIconsInContainer(
         container: LauncherNode,
         targetLabel: String,
         isInDock: Boolean,
         isInFolder: Boolean,
         folderName: String?,
-    ): FoundNodeMatch? {
-        var bestMatch: FoundNodeMatch? = null
-        var bestScore = 0
+    ): List<FoundNodeMatch> {
+        val scored = mutableListOf<Pair<Int, FoundNodeMatch>>()
 
         fun visit(node: LauncherNode, parentFolderName: String?, insideLargeFolder: Boolean) {
             if (!node.isVisibleToUser) return
@@ -351,17 +360,18 @@ object LauncherTreeParser {
             if (isIconCandidate) {
                 val candidateLabel = node.cleanIconLabel
                 val score = LabelNormalizer.labelScore(candidateLabel, targetLabel)
-                if (score > bestScore && candidateLabel != null) {
-                    bestScore = score
-                    bestMatch = FoundNodeMatch(
-                        node = node,
-                        label = LabelNormalizer.normalize(candidateLabel),
-                        bounds = node.bounds,
-                        isInDock = isInDock,
-                        isInFolder = isInFolder || insideLargeFolder,
-                        folderName = parentFolderName ?: folderName,
-                        isLargeFolderMiniIcon = insideLargeFolder,
-                        exactLabelMatch = score >= 90,
+                if (score > 0 && candidateLabel != null) {
+                    scored.add(
+                        score to FoundNodeMatch(
+                            node = node,
+                            label = LabelNormalizer.normalize(candidateLabel),
+                            bounds = node.bounds,
+                            isInDock = isInDock,
+                            isInFolder = isInFolder || insideLargeFolder,
+                            folderName = parentFolderName ?: folderName,
+                            isLargeFolderMiniIcon = insideLargeFolder,
+                            exactLabelMatch = score >= 90,
+                        ),
                     )
                 }
                 return
@@ -371,7 +381,7 @@ object LauncherTreeParser {
         }
 
         visit(container, folderName, false)
-        return bestMatch
+        return scored.sortedByDescending { it.first }.map { it.second }
     }
 
     private fun hasFolderStructure(node: LauncherNode): Boolean {

@@ -9,6 +9,7 @@ import android.os.Build
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.akash.appkhoji.domain.launcher.DualBadgeDetector
 import com.akash.appkhoji.domain.launcher.LauncherDriver
 import com.akash.appkhoji.domain.launcher.LauncherNode
 import com.akash.appkhoji.domain.launcher.LauncherSnapshot
@@ -32,6 +33,7 @@ class AccessibilityLauncherDriver(
     private val uiChangeEvents: SharedFlow<Unit>,
     private val isCancelledProvider: () -> Boolean,
     private val swipeDurationMs: Long = 260L,
+    private val dualBadgeDetector: DualBadgeDetector? = null,
 ) : LauncherDriver {
 
     private var nodeCache: MutableMap<Int, AccessibilityNodeInfo> = mutableMapOf()
@@ -198,6 +200,11 @@ class AccessibilityLauncherDriver(
         return runCatching {
             info.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }.getOrDefault(false)
+    }
+
+    override suspend fun detectDualBadge(bounds: ScreenRect, isMiniIcon: Boolean): Boolean? {
+        if (isCancelled) return null
+        return dualBadgeDetector?.isDualBadged(bounds, isMiniIcon)
     }
 
     override suspend fun waitForTreeChange(previousSignature: String, timeoutMs: Long): LauncherSnapshot? {

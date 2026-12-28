@@ -12,6 +12,7 @@ data class RawScannedEntry(
     val folderName: String? = null,
     val folderPage: Int? = null,
     val isLargeFolderMiniIcon: Boolean = false,
+    val detectedDualBadge: Boolean? = null,
 )
 
 data class MatchedScanItem(

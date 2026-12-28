@@ -24,6 +24,7 @@ interface LauncherDriver {
     suspend fun swipeFolderHorizontalNext(folderGridBounds: ScreenRect?): Boolean = false
     suspend fun tapBounds(bounds: ScreenRect): Boolean
     suspend fun clickNode(node: LauncherNode): Boolean
+    suspend fun detectDualBadge(bounds: ScreenRect, isMiniIcon: Boolean = false): Boolean? = null
     suspend fun waitForTreeChange(previousSignature: String, timeoutMs: Long = 1_200L): LauncherSnapshot?
 }
 
@@ -44,6 +45,9 @@ data class FindRequest(
     val gridRows: Int,
     val gridColumns: Int,
     val drawerEnabled: Boolean,
+    val isDualApp: Boolean = false,
+    val hasDualTwin: Boolean = false,
+    val twinLocations: List<AppLocationEntity> = emptyList(),
 )
 
 sealed interface FindProgress {
@@ -189,33 +193,89 @@ class NavigatorStateMachine(
         return FindOutcome.NotFound(request.appLabel)
     }
 
-    private fun checkVisibleAndReturn(
+    private suspend fun checkVisibleAndReturn(
         request: FindRequest,
         root: LauncherNode,
     ): FindOutcome.Found? {
-        val match = LauncherTreeParser.findVisibleMatch(root, request.appLabel) ?: return null
+        val matches = LauncherTreeParser.findAllVisibleMatches(root, request.appLabel)
+        if (matches.isEmpty()) return null
         val page = LauncherTreeParser.parsePageIndicator(root)?.currentPage ?: 1
-        val area = if (match.isInDock) LocationArea.DOCK else LocationArea.HOME
-        val metrics = if (area == LocationArea.DOCK) {
-            GridMath.defaultDockMetrics(driver.screenWidth, driver.screenHeight, request.gridColumns)
-        } else {
-            GridMath.defaultHomeMetrics(driver.screenWidth, driver.screenHeight, request.gridRows, request.gridColumns)
+        val savedHome = request.savedLocations.firstOrNull { it.area != LocationArea.DRAWER }
+
+        // Evaluate every matching candidate on this page (supports Dual Apps & same-named icons!).
+        val needDualCheck = request.isDualApp || request.hasDualTwin || matches.size > 1
+        var bestFallback: Pair<FoundNodeMatch, AppLocationEntity>? = null
+
+        for (match in matches) {
+            val area = if (match.isInDock) LocationArea.DOCK else LocationArea.HOME
+            val metrics = if (area == LocationArea.DOCK) {
+                GridMath.defaultDockMetrics(driver.screenWidth, driver.screenHeight, request.gridColumns)
+            } else {
+                GridMath.defaultHomeMetrics(driver.screenWidth, driver.screenHeight, request.gridRows, request.gridColumns)
+            }
+            val cell = GridMath.boundsToCell(match.bounds, metrics)
+            val loc = AppLocationEntity(
+                packageName = request.packageName,
+                activity = request.activity,
+                userSerial = request.userSerial,
+                area = area,
+                page = page,
+                row = cell.row,
+                column = cell.column,
+                folderName = match.folderName,
+                folderPage = if (match.isInFolder) 1 else null,
+                source = LocationSource.SCAN,
+                updatedAt = System.currentTimeMillis(),
+                confirmed = true,
+            )
+
+            // Skip a cell that is explicitly known to belong to the twin (Main vs Dual)!
+            val belongsToTwin = request.twinLocations.any { twin ->
+                twin.area == loc.area &&
+                    twin.page == loc.page &&
+                    twin.row == loc.row &&
+                    twin.column == loc.column &&
+                    twin.folderName == loc.folderName
+            }
+            if (belongsToTwin) continue
+
+            // If we have a Dual twin, verify Xiaomi's yellow Dual App badge pixel signature locally!
+            if (needDualCheck && (request.isDualApp || request.hasDualTwin)) {
+                val badge = driver.detectDualBadge(match.bounds, isMiniIcon = match.isLargeFolderMiniIcon)
+                if (badge != null) {
+                    if (badge == request.isDualApp) {
+                        return buildFoundOutcome(request, match, loc)
+                    } else {
+                        continue // Wrong twin (Main vs Dual) — keep looking!
+                    }
+                }
+            }
+
+            // If saved location matches this exact cell, return it immediately!
+            if (savedHome != null &&
+                savedHome.area == loc.area &&
+                savedHome.page == loc.page &&
+                savedHome.row == loc.row &&
+                savedHome.column == loc.column &&
+                savedHome.folderName == loc.folderName
+            ) {
+                return buildFoundOutcome(request, match, loc)
+            }
+
+            if (bestFallback == null) {
+                bestFallback = match to loc
+            }
         }
-        val cell = GridMath.boundsToCell(match.bounds, metrics)
-        val location = AppLocationEntity(
-            packageName = request.packageName,
-            activity = request.activity,
-            userSerial = request.userSerial,
-            area = area,
-            page = page,
-            row = cell.row,
-            column = cell.column,
-            folderName = match.folderName,
-            folderPage = if (match.isInFolder) 1 else null,
-            source = LocationSource.SCAN,
-            updatedAt = System.currentTimeMillis(),
-            confirmed = true,
-        )
+
+        val chosen = bestFallback ?: return null
+        return buildFoundOutcome(request, chosen.first, chosen.second)
+    }
+
+    private fun buildFoundOutcome(
+        request: FindRequest,
+        match: FoundNodeMatch,
+        location: AppLocationEntity,
+    ): FindOutcome.Found {
         val alreadySavedIdentically = request.savedLocations.any { saved ->
             saved.area == location.area &&
                 saved.page == location.page &&
@@ -291,11 +351,12 @@ class NavigatorStateMachine(
             if (sig in visitedSigs && scrollStep > 1) break
             visitedSigs.add(sig)
 
-            val match = LauncherTreeParser.findVisibleMatch(folderRoot, request.appLabel)
-            if (match != null) {
+            val matches = LauncherTreeParser.findAllVisibleMatches(folderRoot, request.appLabel)
+            val chosenMatch = selectMatchingFolderIcon(request, folderRoot, matches, page, actualFolderName)
+            if (chosenMatch != null) {
                 val gridBounds = LauncherTreeParser.getOpenFolderGridBounds(folderRoot)
                 // If icon is clipped at the very bottom edge, scroll one more step so it's cleanly centered.
-                if (!LauncherTreeParser.isIconComfortablyVisible(match.bounds, gridBounds) &&
+                if (!LauncherTreeParser.isIconComfortablyVisible(chosenMatch.bounds, gridBounds) &&
                     scrollStep < MAX_FOLDER_SCROLLS
                 ) {
                     val nudged = if (useHorizontalMode) {
@@ -307,14 +368,15 @@ class NavigatorStateMachine(
                         val nudgedSnap = driver.waitForTreeChange(sig, timeoutMs = 950L)
                         val nudgedRoot = nudgedSnap?.root
                         if (nudgedRoot != null && LauncherTreeParser.isFolderOpen(nudgedRoot)) {
-                            val nudgedMatch = LauncherTreeParser.findVisibleMatch(nudgedRoot, request.appLabel)
-                            if (nudgedMatch != null) {
-                                return buildFolderFound(request, nudgedRoot, nudgedMatch, page, actualFolderName, scrollStep + 1)
+                            val nudgedMatches = LauncherTreeParser.findAllVisibleMatches(nudgedRoot, request.appLabel)
+                            val nudgedChosen = selectMatchingFolderIcon(request, nudgedRoot, nudgedMatches, page, actualFolderName)
+                            if (nudgedChosen != null) {
+                                return buildFolderFound(request, nudgedRoot, nudgedChosen, page, actualFolderName, scrollStep + 1)
                             }
                         }
                     }
                 }
-                return buildFolderFound(request, folderRoot, match, page, actualFolderName, scrollStep)
+                return buildFolderFound(request, folderRoot, chosenMatch, page, actualFolderName, scrollStep)
             }
 
             onProgress(FindProgress.ScrollingFolder(actualFolderName, scrollStep))
@@ -368,6 +430,54 @@ class NavigatorStateMachine(
             driver.waitForTreeChange(LauncherTreeParser.visiblePageSignature(folderRoot), timeoutMs = 900L)
         }
         return null
+    }
+
+    private suspend fun selectMatchingFolderIcon(
+        request: FindRequest,
+        folderRoot: LauncherNode,
+        matches: List<FoundNodeMatch>,
+        page: Int,
+        folderName: String,
+    ): FoundNodeMatch? {
+        if (matches.isEmpty()) return null
+        val gridBounds = LauncherTreeParser.getOpenFolderGridBounds(folderRoot)
+        val savedHome = request.savedLocations.firstOrNull { it.area != LocationArea.DRAWER }
+        var fallback: FoundNodeMatch? = null
+
+        for (match in matches) {
+            val cell = if (gridBounds != null) {
+                GridMath.folderBoundsToCell(match.bounds, gridBounds, columns = 3)
+            } else {
+                GridMath.GridCell(1, 1)
+            }
+            val belongsToTwin = request.twinLocations.any { twin ->
+                twin.area == LocationArea.HOME &&
+                    twin.page == page &&
+                    twin.folderName == folderName &&
+                    twin.row == cell.row &&
+                    twin.column == cell.column
+            }
+            if (belongsToTwin) continue
+
+            if (request.isDualApp || request.hasDualTwin) {
+                val badge = driver.detectDualBadge(match.bounds, isMiniIcon = false)
+                if (badge != null) {
+                    if (badge == request.isDualApp) return match else continue
+                }
+            }
+
+            if (savedHome != null &&
+                savedHome.page == page &&
+                savedHome.folderName == folderName &&
+                savedHome.row == cell.row &&
+                savedHome.column == cell.column
+            ) {
+                return match
+            }
+
+            if (fallback == null) fallback = match
+        }
+        return fallback
     }
 
     private fun buildFolderFound(

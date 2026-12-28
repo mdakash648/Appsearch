@@ -53,6 +53,7 @@ class AppKhojiAccessibilityService : AccessibilityService() {
     private var floatingBubble: FloatingBubbleController? = null
     private var highlightOverlay: HighlightOverlayController? = null
     private var statusOverlay: StatusOverlayController? = null
+    private var dualBadgeDetector: AndroidDualBadgeDetector? = null
     private var activeJob: Job? = null
 
     @Volatile
@@ -108,6 +109,7 @@ class AppKhojiAccessibilityService : AccessibilityService() {
         )
         highlightOverlay = HighlightOverlayController(this)
         statusOverlay = StatusOverlayController(this)
+        dualBadgeDetector = AndroidDualBadgeDetector(this)
 
         val _ = runCatching {
             registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
@@ -226,6 +228,7 @@ class AppKhojiAccessibilityService : AccessibilityService() {
             uiChangeEvents = uiChangeEvents,
             isCancelledProvider = { operationCancelled || isInCallOrRinging() },
             swipeDurationMs = currentSwipeSpeedMs,
+            dualBadgeDetector = dualBadgeDetector,
         )
 
         statusOverlay?.showProgress(
@@ -336,6 +339,7 @@ class AppKhojiAccessibilityService : AccessibilityService() {
             uiChangeEvents = uiChangeEvents,
             isCancelledProvider = { operationCancelled || isInCallOrRinging() },
             swipeDurationMs = currentSwipeSpeedMs,
+            dualBadgeDetector = dualBadgeDetector,
         )
 
         statusOverlay?.showProgress(getString(R.string.scan_progress_start)) {
@@ -504,6 +508,8 @@ class AppKhojiAccessibilityService : AccessibilityService() {
         diagnosticsOverlay = null
         floatingBubble?.hide()
         floatingBubble = null
+        dualBadgeDetector?.shutdown()
+        dualBadgeDetector = null
         val _ = runCatching { unregisterReceiver(screenOffReceiver) }
         _isConnected.value = false
         instanceRef = null

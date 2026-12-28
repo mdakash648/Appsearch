@@ -162,6 +162,9 @@ private fun AppKhojiNavHost(container: AppContainer, prefs: AppPrefsState) {
                 onWhereApp = { item ->
                     val service = AppKhojiAccessibilityService.activeInstance()
                     if (service != null) {
+                        val twins = allItems.filter {
+                            it.packageName == item.packageName && it.userSerial != item.userSerial
+                        }
                         service.startFind(
                             request = FindRequest(
                                 packageName = item.packageName,
@@ -172,6 +175,9 @@ private fun AppKhojiNavHost(container: AppContainer, prefs: AppPrefsState) {
                                 gridRows = prefs.gridRows,
                                 gridColumns = prefs.gridColumns,
                                 drawerEnabled = prefs.drawerEnabled,
+                                isDualApp = item.isDualApp,
+                                hasDualTwin = twins.isNotEmpty(),
+                                twinLocations = twins.flatMap { it.locations },
                             ),
                             onOpenFallback = {
                                 scope.launch { container.appRepository.launchApp(item) }

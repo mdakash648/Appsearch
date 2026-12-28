@@ -25,6 +25,12 @@ class AutoScannerStateMachine(
         var pagesScanned = 0
         var foldersScanned = 0
 
+        // Only run local in-memory Dual-badge pixel detection for apps that actually have a Dual twin installed!
+        val dualLabels = installedApps
+            .filter { it.isDualApp }
+            .map { LabelNormalizer.normalize(it.label).lowercase() }
+            .toSet()
+
         fun addRaw(entry: RawScannedEntry) {
             val clean = LabelNormalizer.normalize(entry.label)
             if (clean.isEmpty()) return
@@ -83,12 +89,12 @@ class AutoScannerStateMachine(
 
             // 1. Scan dock once
             if (!dockScanned) {
-                collectDockIcons(root).forEach(::addRaw)
+                collectDockIcons(root, dualLabels).forEach(::addRaw)
                 dockScanned = true
             }
 
             // 2. Scan visible regular icons on this page (skipping widgets!)
-            collectHomeIcons(root, currentPage).forEach(::addRaw)
+            collectHomeIcons(root, currentPage, dualLabels).forEach(::addRaw)
 
             // 3. Scan folders on this page (large folder mini-icons + open & scroll every folder!)
             val folders = LauncherTreeParser.listVisibleFolders(root, driver.screenWidth)
@@ -102,8 +108,14 @@ class AutoScannerStateMachine(
                     folder.containerNode.bounds,
                     GridMath.defaultHomeMetrics(driver.screenWidth, driver.screenHeight, gridRows, gridColumns),
                 )
-                folder.miniIcons.forEach { mini ->
-                    val label = mini.bestLabel ?: return@forEach
+                for (mini in folder.miniIcons) {
+                    val label = mini.bestLabel ?: continue
+                    val norm = LabelNormalizer.normalize(label).lowercase()
+                    val badge = if (norm in dualLabels) {
+                        driver.detectDualBadge(mini.bounds, isMiniIcon = true)
+                    } else {
+                        null
+                    }
                     addRaw(
                         RawScannedEntry(
                             label = label,
@@ -114,6 +126,7 @@ class AutoScannerStateMachine(
                             folderName = folder.name,
                             folderPage = 1,
                             isLargeFolderMiniIcon = true,
+                            detectedDualBadge = badge,
                         ),
                     )
                 }
@@ -137,6 +150,7 @@ class AutoScannerStateMachine(
                             page = currentPage,
                             fallbackFolderName = folder.name,
                             foundBaseCount = rawEntries.size,
+                            dualLabels = dualLabels,
                         )
                         scannedInFolder.forEach(::addRaw)
 
@@ -173,6 +187,7 @@ class AutoScannerStateMachine(
         page: Int,
         fallbackFolderName: String,
         foundBaseCount: Int,
+        dualLabels: Set<String>,
     ): List<RawScannedEntry> {
         val folderName = LauncherTreeParser.getOpenFolderName(initialRoot) ?: fallbackFolderName
         val recordedByLabel = mutableMapOf<String, Int>()
@@ -189,7 +204,7 @@ class AutoScannerStateMachine(
             if (sig in visitedFolderSigs && scrollStep > 1) break
             visitedFolderSigs.add(sig)
 
-            val viewportIcons = collectOpenFolderIcons(curRoot, page, folderName, scrollStep)
+            val viewportIcons = collectOpenFolderIcons(curRoot, page, folderName, scrollStep, dualLabels)
             val countsThisStep = mutableMapOf<String, Int>()
             for (icon in viewportIcons) {
                 val key = LabelNormalizer.normalize(icon.label).lowercase()
@@ -251,33 +266,40 @@ class AutoScannerStateMachine(
         return collected
     }
 
-    private fun collectDockIcons(root: LauncherNode): List<RawScannedEntry> {
+    private suspend fun collectDockIcons(root: LauncherNode, dualLabels: Set<String>): List<RawScannedEntry> {
         val hotseat = LauncherTreeParser.findFirstById(root, LauncherTreeParser.HOTSEAT_ID) ?: return emptyList()
         val dockMetrics = GridMath.defaultDockMetrics(driver.screenWidth, driver.screenHeight, gridColumns)
-        val result = mutableListOf<RawScannedEntry>()
+        val rawNodes = mutableListOf<LauncherNode>()
         LauncherTreeParser.walk(hotseat) { node ->
             if (!node.isVisibleToUser || node.bounds.isEmpty) return@walk
             if (node.isClickable && node.className?.endsWith("TextView") == true) {
-                val label = node.cleanIconLabel ?: return@walk
-                val cell = GridMath.boundsToCell(node.bounds, dockMetrics)
-                result.add(
-                    RawScannedEntry(
-                        label = label,
-                        area = LocationArea.DOCK,
-                        page = 1,
-                        row = 1,
-                        column = cell.column,
-                    ),
-                )
+                if (!node.cleanIconLabel.isNullOrBlank()) rawNodes.add(node)
             }
+        }
+        val result = mutableListOf<RawScannedEntry>()
+        for (node in rawNodes) {
+            val label = node.cleanIconLabel ?: continue
+            val norm = LabelNormalizer.normalize(label).lowercase()
+            val badge = if (norm in dualLabels) driver.detectDualBadge(node.bounds, isMiniIcon = false) else null
+            val cell = GridMath.boundsToCell(node.bounds, dockMetrics)
+            result.add(
+                RawScannedEntry(
+                    label = label,
+                    area = LocationArea.DOCK,
+                    page = 1,
+                    row = 1,
+                    column = cell.column,
+                    detectedDualBadge = badge,
+                ),
+            )
         }
         return result
     }
 
-    private fun collectHomeIcons(root: LauncherNode, page: Int): List<RawScannedEntry> {
+    private suspend fun collectHomeIcons(root: LauncherNode, page: Int, dualLabels: Set<String>): List<RawScannedEntry> {
         val workspace = LauncherTreeParser.findFirstById(root, LauncherTreeParser.WORKSPACE_ID) ?: return emptyList()
         val metrics = GridMath.defaultHomeMetrics(driver.screenWidth, driver.screenHeight, gridRows, gridColumns)
-        val result = mutableListOf<RawScannedEntry>()
+        val pending = mutableListOf<Pair<String, ScreenRect>>()
 
         fun visit(node: LauncherNode) {
             if (!node.isVisibleToUser) return
@@ -300,31 +322,13 @@ class AutoScannerStateMachine(
 
             if (node.viewId == LauncherTreeParser.CLEAR_BODY_ID && !node.bounds.isEmpty) {
                 val label = node.contentDescription ?: return
-                val cell = GridMath.boundsToCell(node.bounds, metrics)
-                result.add(
-                    RawScannedEntry(
-                        label = label,
-                        area = LocationArea.HOME,
-                        page = page,
-                        row = cell.row,
-                        column = cell.column,
-                    ),
-                )
+                pending.add(label to node.bounds)
                 return
             }
 
             if (node.isClickable && cls.endsWith("TextView") && !node.bounds.isEmpty) {
                 val label = node.cleanIconLabel ?: return
-                val cell = GridMath.boundsToCell(node.bounds, metrics)
-                result.add(
-                    RawScannedEntry(
-                        label = label,
-                        area = LocationArea.HOME,
-                        page = page,
-                        row = cell.row,
-                        column = cell.column,
-                    ),
-                )
+                pending.add(label to node.bounds)
                 return
             }
 
@@ -332,6 +336,22 @@ class AutoScannerStateMachine(
         }
 
         visit(workspace)
+        val result = mutableListOf<RawScannedEntry>()
+        for ((label, bounds) in pending) {
+            val norm = LabelNormalizer.normalize(label).lowercase()
+            val badge = if (norm in dualLabels) driver.detectDualBadge(bounds, isMiniIcon = false) else null
+            val cell = GridMath.boundsToCell(bounds, metrics)
+            result.add(
+                RawScannedEntry(
+                    label = label,
+                    area = LocationArea.HOME,
+                    page = page,
+                    row = cell.row,
+                    column = cell.column,
+                    detectedDualBadge = badge,
+                ),
+            )
+        }
         return result
     }
 
@@ -342,32 +362,40 @@ class AutoScannerStateMachine(
         }
     }
 
-    private fun collectOpenFolderIcons(
+    private suspend fun collectOpenFolderIcons(
         folderRoot: LauncherNode,
         page: Int,
         folderName: String,
         scrollStep: Int,
+        dualLabels: Set<String>,
     ): List<RawScannedEntry> {
         val grid = LauncherTreeParser.findFirstById(folderRoot, LauncherTreeParser.FOLDER_GRID_ID) ?: return emptyList()
         val gridBounds = grid.bounds
-        val result = mutableListOf<RawScannedEntry>()
+        val rawNodes = mutableListOf<LauncherNode>()
         LauncherTreeParser.walk(grid) { node ->
             if (!node.isVisibleToUser || node.bounds.isEmpty) return@walk
             if (node.isClickable && node.className?.endsWith("TextView") == true) {
-                val label = node.cleanIconLabel ?: return@walk
-                val cell = GridMath.folderBoundsToCell(node.bounds, gridBounds, columns = 3)
-                result.add(
-                    RawScannedEntry(
-                        label = label,
-                        area = LocationArea.HOME,
-                        page = page,
-                        row = cell.row,
-                        column = cell.column,
-                        folderName = folderName,
-                        folderPage = scrollStep,
-                    ),
-                )
+                if (!node.cleanIconLabel.isNullOrBlank()) rawNodes.add(node)
             }
+        }
+        val result = mutableListOf<RawScannedEntry>()
+        for (node in rawNodes) {
+            val label = node.cleanIconLabel ?: continue
+            val norm = LabelNormalizer.normalize(label).lowercase()
+            val badge = if (norm in dualLabels) driver.detectDualBadge(node.bounds, isMiniIcon = false) else null
+            val cell = GridMath.folderBoundsToCell(node.bounds, gridBounds, columns = 3)
+            result.add(
+                RawScannedEntry(
+                    label = label,
+                    area = LocationArea.HOME,
+                    page = page,
+                    row = cell.row,
+                    column = cell.column,
+                    folderName = folderName,
+                    folderPage = scrollStep,
+                    detectedDualBadge = badge,
+                ),
+            )
         }
         return result
     }
@@ -450,9 +478,17 @@ class AutoScannerStateMachine(
         val unmatched = mutableListOf<RawScannedEntry>()
         val matchedAppKeys = mutableSetOf<String>()
 
-        fun pickCandidate(candidates: List<InstalledAppEntity>): InstalledAppEntity? {
+        fun pickCandidate(candidates: List<InstalledAppEntity>, detectedDual: Boolean?): InstalledAppEntity? {
             if (candidates.isEmpty()) return null
-            // Prefer an unmatched candidate first (handles Dual Apps & same-named apps cleanly!).
+            // If pixel badge detector identified Main vs Dual, match the EXACT instance!
+            if (detectedDual != null) {
+                val exactByDual = candidates.filter { it.isDualApp == detectedDual }
+                if (exactByDual.isNotEmpty()) {
+                    return exactByDual.firstOrNull { "${it.packageName}#${it.userSerial}" !in matchedAppKeys }
+                        ?: exactByDual.first()
+                }
+            }
+            // Otherwise prefer an unmatched candidate first (handles Dual Apps & same-named apps cleanly!).
             return candidates.firstOrNull { "${it.packageName}#${it.userSerial}" !in matchedAppKeys }
                 ?: candidates.first()
         }
@@ -461,10 +497,10 @@ class AutoScannerStateMachine(
             val normKey = LabelNormalizer.normalize(raw.label).lowercase()
             val compactKey = LabelNormalizer.compactKey(raw.label)
 
-            var app = pickCandidate(appsByNormalizedLabel[normKey].orEmpty())
+            var app = pickCandidate(appsByNormalizedLabel[normKey].orEmpty(), raw.detectedDualBadge)
             if (app == null && compactKey.isNotEmpty()) {
                 // Match ignoring spaces/hyphens/punctuation (e.g., "e-WeLink" <-> "eWeLink")
-                app = pickCandidate(appsByCompactKey[compactKey].orEmpty())
+                app = pickCandidate(appsByCompactKey[compactKey].orEmpty(), raw.detectedDualBadge)
             }
             if (app == null && LabelNormalizer.isTruncated(raw.label)) {
                 // Match truncated folder labels (e.g., "Services & fe..." -> "Services & feedback")
